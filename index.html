@@ -1,0 +1,2201 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>ТерраПульс — пульс земли</title>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="preconnect" href="https://a.basemaps.cartocdn.com" crossorigin />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
+  <style>
+    :root {
+      --bg: #050706;
+      --bg-2: #070908;
+      --surface: #0b100d;
+      --surface-2: #111613;
+      --text: #f5f7f5;
+      --muted: #7f8982;
+      --line: rgba(255, 255, 255, 0.08);
+      --accent: #39ff5a;
+      --accent-dim: rgba(57, 255, 90, 0.14);
+      --accent-glow: rgba(57, 255, 90, 0.28);
+      --danger: #ff6b4a;
+      --warn: #d4b44a;
+      --shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+      --radius: 22px;
+      --radius-sm: 14px;
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
+      --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Inter, Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body, #app { width: 100%; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font-family: var(--font); }
+    button, input { font-family: inherit; }
+    button { cursor: pointer; border: 0; background: none; color: inherit; }
+    button:focus-visible, input:focus-visible, [tabindex]:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    #map { position: fixed; inset: 0; z-index: 0; }
+    .ui { position: fixed; inset: 0; z-index: 2; pointer-events: none; }
+    .ui > * , .panel, .hit { pointer-events: auto; }
+
+    .glass {
+      background: rgba(11, 16, 13, 0.72);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--line);
+      box-shadow: var(--shadow);
+      contain: layout style;
+    }
+
+    .topbar {
+      position: absolute; top: 16px; left: 16px; right: 16px;
+      display: flex; align-items: center; gap: 16px;
+      padding: 10px 12px 10px 14px;
+      border-radius: 28px;
+      z-index: 5;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; min-width: 240px; }
+    .logo { width: 42px; height: 42px; flex: 0 0 42px; filter: drop-shadow(0 0 10px var(--accent-glow)); }
+    .brand-name { font-size: 18px; font-weight: 650; letter-spacing: -0.03em; line-height: 1.1; }
+    .brand-name span { color: var(--accent); }
+    .brand-slogan { font-size: 11px; color: var(--muted); margin-top: 2px; letter-spacing: 0.01em; }
+
+    .search-wrap { position: relative; flex: 1; }
+    .search-wrap input {
+      width: 100%; height: 46px; border: 1px solid var(--line); border-radius: 16px;
+      background: rgba(5, 7, 6, 0.55); color: var(--text); padding: 0 16px 0 42px; font-size: 14px;
+    }
+    .search-wrap input::placeholder { color: #6a736d; }
+    .search-icon { position: absolute; left: 14px; top: 13px; color: var(--muted); }
+    .search-results {
+      position: absolute; left: 0; right: 0; top: calc(100% + 8px);
+      border-radius: 18px; overflow: hidden; display: none; max-height: 320px; overflow-y: auto;
+    }
+    .search-results.open { display: block; animation: rise 0.35s var(--ease); }
+    .search-item {
+      width: 100%; text-align: left; padding: 12px 14px; display: flex; justify-content: space-between; gap: 12px;
+      border-bottom: 1px solid var(--line);
+    }
+    .search-item.active { background: var(--accent-dim); }
+    @media (hover: hover) {
+      .search-item:hover { background: var(--accent-dim); }
+    }
+    .search-item small { color: var(--muted); }
+    .search-empty { padding: 16px; color: var(--muted); font-size: 13px; }
+
+    .sidenav {
+      position: absolute; top: 96px; left: 16px; width: 196px;
+      border-radius: var(--radius); padding: 8px; display: flex; flex-direction: column; gap: 4px; z-index: 4;
+    }
+    .nav-btn {
+      display: flex; align-items: center; gap: 10px; width: 100%;
+      padding: 11px 12px; border-radius: 14px; color: var(--muted); font-size: 14px; text-align: left;
+      transition: 0.28s var(--ease);
+    }
+    .nav-btn svg { flex: 0 0 18px; opacity: 0.75; }
+    @media (hover: hover) {
+      .nav-btn:hover { background: rgba(255,255,255,0.04); color: var(--text); }
+    }
+    .nav-btn.active {
+      background: rgba(5, 7, 6, 0.72);
+      color: var(--text);
+      border: 1px solid rgba(57, 255, 90, 0.35);
+      box-shadow: 0 0 18px var(--accent-dim);
+    }
+    .nav-btn.active svg { color: var(--accent); opacity: 1; }
+
+    .map-controls {
+      position: absolute; top: 430px; left: 16px; width: 196px;
+      border-radius: var(--radius); padding: 12px; z-index: 4;
+    }
+    .ctrl-title { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin: 8px 0 8px; }
+    .ctrl-btn, .chip {
+      width: 100%; display: flex; align-items: center; justify-content: space-between;
+      padding: 9px 10px; border-radius: 12px; font-size: 13px; color: var(--text);
+      background: rgba(255,255,255,0.03); margin-bottom: 6px; transition: 0.25s var(--ease);
+    }
+    @media (hover: hover) {
+      .ctrl-btn:hover, .chip:hover { background: rgba(255,255,255,0.06); }
+    }
+    .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .modes button {
+      padding: 8px 6px; border-radius: 11px; font-size: 11px; color: var(--muted);
+      border: 1px solid transparent; background: rgba(255,255,255,0.03);
+    }
+    .modes button.active { color: var(--accent); border-color: rgba(57,255,90,0.35); background: var(--accent-dim); }
+
+    .switch { width: 32px; height: 18px; border-radius: 99px; background: #2a302c; position: relative; }
+    .switch i { position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #c5ccc7; transition: 0.25s var(--ease); }
+    .switch.on { background: rgba(57,255,90,0.35); }
+    .switch.on i { left: 16px; background: var(--accent); }
+
+    .right-panel {
+      position: absolute; top: 96px; right: 16px; width: 360px; max-height: calc(100vh - 170px);
+      border-radius: var(--radius); overflow: auto; z-index: 4;
+      transform-origin: top right;
+    }
+    .right-panel.enter { animation: cardIn 0.45s var(--ease); }
+    .panel-inner { padding: 16px; }
+    .panel-kicker { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+    .panel-title { font-size: 22px; font-weight: 650; letter-spacing: -0.03em; margin: 4px 0 12px; }
+
+    .empty {
+      position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%);
+      width: min(520px, calc(100vw - 440px)); text-align: center;
+      border-radius: 28px; padding: 28px 28px 24px; z-index: 3;
+    }
+    .empty h2 { font-size: 34px; letter-spacing: -0.04em; font-weight: 650; }
+    .empty h2 span { color: var(--accent); }
+    .empty p { color: var(--muted); margin: 10px 0 18px; line-height: 1.45; }
+    .cta {
+      display: inline-flex; align-items: center; gap: 8px;
+      background: var(--accent); color: #041106; font-weight: 650;
+      padding: 11px 16px; border-radius: 14px; transition: 0.25s var(--ease);
+    }
+    @media (hover: hover) {
+      .cta:hover { transform: translateY(-1px); box-shadow: 0 8px 24px var(--accent-glow); }
+    }
+
+    .bottombar {
+      position: absolute; left: 228px; right: 392px; bottom: 16px;
+      border-radius: 20px; padding: 10px 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px; z-index: 4;
+    }
+    .bottombar .meta { display: flex; gap: 18px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+    .bottombar b { color: var(--text); font-weight: 600; }
+    .attr { font-size: 10px; color: #66706a; }
+
+    .score-hero { display: flex; align-items: center; gap: 16px; margin: 8px 0 16px; }
+    .pulse-ring {
+      width: 86px; height: 86px; border-radius: 50%;
+      display: grid; place-items: center;
+      background: radial-gradient(circle, rgba(57,255,90,0.18), transparent 70%);
+      position: relative;
+    }
+    .pulse-ring::after {
+      content: ""; position: absolute; inset: 8px; border-radius: 50%;
+      border: 1.5px solid rgba(57,255,90,0.45);
+      animation: pulseSoft 2.8s ease-in-out infinite;
+    }
+    .pulse-ring strong { font-size: 26px; letter-spacing: -0.04em; }
+    .why { color: var(--accent); font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
+    .metrics { display: grid; gap: 8px; }
+    .metric { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-radius: 14px; background: rgba(255,255,255,0.03); }
+    .bar { height: 4px; border-radius: 99px; background: #1c221e; overflow: hidden; width: 92px; }
+    .bar span { display: block; height: 100%; width: 0; background: var(--accent); transition: width 0.8s var(--ease); }
+
+    .kv { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; font-size: 13px; }
+    .kv span { color: var(--muted); }
+    .row-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+    .btn {
+      border-radius: 12px; padding: 9px 12px; font-size: 13px;
+      background: rgba(255,255,255,0.05); border: 1px solid var(--line); color: var(--text);
+      transition: 0.25s var(--ease);
+    }
+    @media (hover: hover) {
+      .btn:hover { background: rgba(255,255,255,0.08); }
+    }
+    .btn.primary { background: var(--accent); color: #041106; border-color: transparent; font-weight: 650; }
+    .btn.ghost { color: var(--muted); }
+
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip-filter {
+      padding: 7px 10px; border-radius: 99px; font-size: 12px; color: var(--muted);
+      border: 1px solid var(--line); background: rgba(255,255,255,0.03);
+    }
+    .chip-filter.active { color: #041106; background: var(--accent); border-color: transparent; }
+
+    .compare-grid { display: grid; grid-template-columns: 88px repeat(3, 1fr); gap: 8px; font-size: 12px; }
+    .compare-grid b { color: var(--muted); font-weight: 500; }
+    .best { margin-top: 14px; padding: 12px; border-radius: 14px; background: var(--accent-dim); border: 1px solid rgba(57,255,90,0.2); font-size: 13px; line-height: 1.45; }
+
+    .tooltip {
+      position: fixed; z-index: 20; pointer-events: none; display: none;
+      padding: 8px 10px; border-radius: 12px; font-size: 12px; line-height: 1.35;
+    }
+    .tooltip.show { display: block; }
+
+    .modal-back {
+      position: fixed; inset: 0; z-index: 30; background: rgba(0,0,0,0.45);
+      display: none; align-items: center; justify-content: center; padding: 24px;
+    }
+    .modal-back.open { display: flex; }
+    .modal {
+      width: min(520px, 100%); max-height: 80vh; overflow: auto;
+      border-radius: 24px; padding: 20px; animation: cardIn 0.4s var(--ease);
+    }
+    .plus { color: var(--accent); } .minus { color: var(--danger); }
+    .list { display: grid; gap: 8px; margin-top: 10px; font-size: 14px; }
+
+    .toast {
+      position: fixed; left: 50%; bottom: 86px; transform: translateX(-50%) translateY(8px);
+      z-index: 40; padding: 10px 14px; border-radius: 14px; font-size: 13px;
+      opacity: 0; pointer-events: none; transition: 0.35s var(--ease);
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    .skel { background: linear-gradient(90deg, #141a16 25%, #1c241e 37%, #141a16 63%); background-size: 400% 100%; animation: skel 1.2s ease infinite; border-radius: 8px; height: 14px; margin: 8px 0; }
+    .maplibregl-ctrl-attrib { display: none !important; }
+    .maplibregl-ctrl-bottom-right { display: none !important; }
+
+    @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+    @keyframes cardIn { from { opacity: 0; transform: translateY(8px) scale(0.98); } to { opacity: 1; transform: none; } }
+    @keyframes pulseSoft { 0%, 100% { transform: scale(1); opacity: 0.55; } 50% { transform: scale(1.08); opacity: 0.2; } }
+    @keyframes skel { 0% { background-position: 100% 0; } 100% { background-position: 0 0; } }
+
+    .mobile-only, .menu-btn, .mobile-zoom, .sheet-handle-bar, .sheet-peek, .cat-short, .compare-swipe, .sheet-prices,
+    .filter-pill, .mobile-hint, .coach, .map-loader, .nav-badge, .delta { display: none; }
+    .icon-btn {
+      width: 44px; height: 44px; border-radius: 14px;
+      display: none; align-items: center; justify-content: center;
+      color: var(--text); background: rgba(255,255,255,0.04); border: 1px solid var(--line);
+    }
+    .nav-btn { position: relative; }
+    .nav-badge:not([hidden]) {
+      display: inline-grid; place-items: center;
+      min-width: 16px; height: 16px; padding: 0 4px; border-radius: 99px;
+      background: var(--accent); color: #041106; font-size: 9px; font-weight: 700;
+      position: absolute; top: 6px; right: 8px;
+    }
+    .delta.up { color: var(--accent); } .delta.down { color: var(--danger); }
+    .map-loader {
+      position: fixed; inset: 0; z-index: 1; display: none;
+      align-items: center; justify-content: center;
+      background: rgba(5,7,6,0.45); color: var(--muted); font-size: 13px;
+      pointer-events: none;
+    }
+    .map-loader.show { display: flex; }
+
+    /* ===== TABLET: 768–1199 — промежуточный, не mobile UI ===== */
+    @media (min-width: 768px) and (max-width: 1199px) {
+      .sidenav { width: 168px; }
+      .map-controls { width: 168px; top: 400px; }
+      .right-panel { width: 300px; max-height: calc(100vh - 160px); }
+      .bottombar { left: 196px; right: 328px; }
+      .empty { width: min(460px, calc(100vw - 360px)); }
+      .brand { min-width: 200px; }
+    }
+
+    /* ===== MOBILE: < 768 — отдельная компоновка ===== */
+    @media (max-width: 767px) {
+      html, body, #app { height: 100dvh; }
+      .desktop-only, .cat-full, .brand-slogan, .bottombar, .map-controls,
+      .maplibregl-ctrl-bottom-left, .maplibregl-ctrl-top-right { display: none !important; }
+      .mobile-only, .menu-btn, .mobile-zoom, .sheet-handle-bar, .sheet-peek, .cat-short { display: block; }
+      .compare-swipe { display: flex; }
+      .menu-btn, .mobile-zoom .icon-btn, .filter-pill { display: flex; }
+      .glass { backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+      .nav-badge { display: inline-grid; }
+      .nav-fav { display: none !important; }
+      .delta { display: inline; }
+      .icon-btn:active, .nav-btn:active, .btn:active, .cta:active, .chip-filter:active, .search-item:active {
+        transform: scale(0.97); opacity: 0.88; transition: transform 0.16s var(--ease), opacity 0.16s ease;
+      }
+
+      .topbar {
+        top: calc(8px + env(safe-area-inset-top, 0px));
+        left: 12px; right: 12px;
+        display: grid;
+        grid-template-columns: 1fr auto auto;
+        grid-template-areas: "brand filter menu" "search search search";
+        gap: 8px 8px;
+        padding: 8px 10px 10px;
+        border-radius: 22px;
+      }
+      .brand { grid-area: brand; min-width: 0; gap: 8px; }
+      .logo { width: 34px; height: 34px; flex-basis: 34px; }
+      .brand-name { font-size: 16px; }
+      .menu-btn { grid-area: menu; }
+      .filter-pill { grid-area: filter; }
+      .search-wrap { grid-area: search; width: 100%; }
+      .search-wrap input {
+        height: 50px; border-radius: 16px; font-size: 16px;
+      }
+      .search-wrap input:focus {
+        border-color: rgba(57,255,90,0.35);
+        box-shadow: 0 0 0 3px var(--accent-dim);
+      }
+      .search-icon { top: 16px; }
+      .search-results {
+        top: calc(100% + 6px);
+        max-height: min(42vh, 320px);
+        border-radius: 18px 18px 20px 20px;
+      }
+
+      .filter-pill {
+        align-items: center; justify-content: center;
+        min-width: 44px; height: 44px; padding: 0 10px;
+        border-radius: 14px; font-size: 11px; color: var(--text);
+        background: rgba(255,255,255,0.04); border: 1px solid var(--line);
+        white-space: nowrap;
+      }
+      .filter-pill.active { color: #041106; background: var(--accent); border-color: transparent; }
+      .mobile-hint {
+        position: absolute;
+        left: 12px; right: 68px;
+        bottom: calc(82px + env(safe-area-inset-bottom, 0px));
+        padding: 10px 12px; border-radius: 16px; font-size: 12px; color: var(--muted);
+        z-index: 4; text-align: center; pointer-events: auto;
+      }
+      .nav-badge:not([hidden]) { top: 2px; right: 4px; }
+
+      .sidenav {
+        top: auto; left: 0; right: 0; bottom: 0; width: auto;
+        flex-direction: row; justify-content: space-around; align-items: center;
+        gap: 0;
+        border-radius: 18px 18px 0 0;
+        border-bottom: 0;
+        padding: 6px 8px calc(8px + env(safe-area-inset-bottom, 0px));
+        min-height: calc(70px + env(safe-area-inset-bottom, 0px));
+        z-index: 8;
+      }
+      .nav-btn {
+        flex-direction: column; justify-content: center; align-items: center;
+        gap: 3px; width: auto; min-width: 56px; min-height: 52px;
+        padding: 6px 4px; font-size: 10px; border: 1px solid transparent;
+      }
+      .nav-btn span { display: block; }
+      .nav-btn.active { box-shadow: 0 0 14px var(--accent-dim); }
+
+      .mobile-zoom {
+        position: absolute;
+        right: 12px;
+        bottom: calc(var(--zoom-bottom, 88px) + env(safe-area-inset-bottom, 0px));
+        display: flex; flex-direction: column; gap: 8px;
+        z-index: 5; pointer-events: auto;
+      }
+      .mobile-zoom .icon-btn {
+        width: 44px; height: 44px;
+        background: rgba(11, 16, 13, 0.72);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+      }
+
+      .empty { display: none !important; }
+      .cta { min-height: 44px; }
+
+      .right-panel {
+        top: auto; left: 0; right: 0; bottom: calc(70px + env(safe-area-inset-bottom, 0px));
+        width: auto;
+        max-height: none;
+        border-radius: 22px 22px 0 0;
+        transform-origin: bottom center;
+        z-index: 6;
+        overflow: hidden;
+        transition: height 0.38s var(--ease);
+      }
+      .right-panel.enter { animation: sheetIn 0.38s var(--ease); }
+      .right-panel.sheet-collapsed { height: 22vh; }
+      .right-panel.sheet-half { height: 38vh; }
+      .right-panel.sheet-expanded { height: min(72vh, calc(100dvh - 150px - env(safe-area-inset-bottom, 0px))); }
+      .right-panel .panel-inner { padding: 8px 16px 18px; overflow: auto; height: calc(100% - 18px); }
+      .sheet-handle-bar {
+        width: 42px; height: 4px; border-radius: 99px;
+        background: rgba(255,255,255,0.22);
+        margin: 8px auto 4px;
+        touch-action: none;
+      }
+      .sheet-peek { padding: 0 4px 8px; }
+      .peek-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+      .peek-nav {
+        width: 36px; height: 36px; border-radius: 10px; flex: 0 0 36px;
+        background: rgba(255,255,255,0.05); font-size: 20px; color: var(--muted);
+      }
+      .peek-row small { color: var(--muted); }
+      .peek-score {
+        min-width: 52px; height: 52px; border-radius: 50%;
+        display: grid; place-items: center;
+        background: radial-gradient(circle, rgba(57,255,90,0.18), transparent 70%);
+        font-size: 20px; font-weight: 650;
+      }
+      .right-panel.sheet-collapsed .panel-inner > :not(.sheet-peek):not(.sheet-handle-bar) { display: none; }
+      .sheet-prices { display: flex; justify-content: space-between; gap: 12px; margin: 4px 0 10px; font-size: 14px; color: var(--muted); }
+      .sheet-prices b { color: var(--text); }
+      .right-panel.sheet-collapsed .sheet-prices { display: none; }
+      .right-panel.sheet-half .kv,
+      .right-panel.sheet-half .chips,
+      .right-panel.sheet-half .metrics,
+      .right-panel.sheet-half .panel-kicker,
+      .right-panel.sheet-half .panel-title { display: none; }
+      .panel-title { font-size: 20px; }
+      .pulse-ring { width: 72px; height: 72px; }
+      .pulse-ring strong { font-size: 22px; }
+      .pulse-ring::after { animation: none; opacity: 0.35; }
+      .row-btns .btn { min-height: 44px; }
+      .row-btns .btn.primary { width: 100%; justify-content: center; }
+
+      .compare-grid { display: none; }
+      .compare-swipe {
+        display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory;
+        padding-bottom: 6px; -webkit-overflow-scrolling: touch;
+      }
+      .compare-card {
+        flex: 0 0 78%; scroll-snap-align: start;
+        padding: 12px; border-radius: 16px; background: rgba(255,255,255,0.03);
+        border: 1px solid var(--line);
+      }
+      .compare-card .kv { display: grid; }
+
+      .modal-back.open {
+        align-items: flex-end; padding: 0;
+        background: rgba(0,0,0,0.38);
+      }
+      .modal {
+        width: 100%; max-height: 72vh;
+        border-radius: 22px 22px 0 0;
+        padding: 12px 18px calc(18px + env(safe-area-inset-bottom, 0px));
+        animation: sheetIn 0.36s var(--ease);
+      }
+
+      .toast { bottom: calc(86px + env(safe-area-inset-bottom, 0px)); }
+      .tooltip { display: none !important; }
+    }
+
+    @media (max-width: 767px) and (orientation: landscape) {
+      .empty, .mobile-hint { display: none !important; }
+      .right-panel {
+        top: calc(8px + env(safe-area-inset-top, 0px));
+        left: 0; right: auto; bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+        width: min(46vw, 340px); height: auto !important;
+        border-radius: 0 18px 18px 0;
+      }
+      .right-panel.sheet-collapsed,
+      .right-panel.sheet-half,
+      .right-panel.sheet-expanded { height: auto !important; }
+      .mobile-zoom { right: 12px; bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
+      .sidenav { min-height: calc(52px + env(safe-area-inset-bottom, 0px)); padding-top: 2px; }
+      .nav-btn { min-height: 44px; }
+      .topbar { right: 12px; }
+    }
+
+    .coach {
+      position: fixed; inset: 0; z-index: 50;
+      background: rgba(0,0,0,0.46);
+      display: none; align-items: flex-end; justify-content: center;
+      padding: 16px 16px calc(90px + env(safe-area-inset-bottom, 0px));
+    }
+    .coach.open { display: flex; }
+    .coach-card { width: min(420px, 100%); border-radius: 22px; padding: 18px; }
+    .coach-card p { color: var(--muted); margin: 8px 0 14px; line-height: 1.45; }
+
+    @keyframes sheetIn { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+      .pulse-ring::after { animation: none !important; }
+    }
+
+    @media print {
+      body * { visibility: hidden !important; }
+      #print-root, #print-root * { visibility: visible !important; }
+      #print-root { position: absolute; inset: 0; background: #fff; color: #111; padding: 24px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div id="map" role="application" aria-label="Карта земельных участков ТерраПульс"></div>
+
+    <div class="ui" id="ui">
+      <header class="topbar glass">
+        <div class="brand">
+          <svg class="logo" viewBox="0 0 48 48" aria-hidden="true">
+            <defs>
+              <linearGradient id="g1" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#6cff86"/><stop offset="1" stop-color="#1db33a"/>
+              </linearGradient>
+            </defs>
+            <path d="M24 4 42 14v20L24 44 6 34V14Z" fill="url(#g1)"/>
+            <path d="M24 4 42 14 24 24 6 14Z" fill="#9dffb0"/>
+            <path d="M24 24 42 14v20L24 44Z" fill="#149a30"/>
+            <path d="M18 27c6-9 12-8 14-3 1 4-3 8-8 9-2-3-4-5-6-6Z" fill="#06210c" opacity=".55"/>
+            <path d="M20 22c5 1 8 5 8 9" stroke="#d9ffe1" stroke-width="1.2" fill="none"/>
+          </svg>
+          <div>
+            <div class="brand-name">Терра<span>Пульс</span></div>
+            <div class="brand-slogan">Положи руку на пульс земли</div>
+          </div>
+        </div>
+        <button class="filter-pill" id="btn-filters" type="button" aria-label="Фильтры категорий">Все</button>
+        <button class="icon-btn menu-btn" id="btn-menu" aria-label="Меню" type="button">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 7h14M5 12h14M5 17h14"/></svg>
+        </button>
+        <div class="search-wrap">
+          <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.2-3.2"/></svg>
+          <input id="search-input" type="search" placeholder="Поиск по кадастровому номеру, адресу или координатам..." aria-label="Поиск участка" autocomplete="off" />
+          <div id="search-results" class="search-results glass" role="listbox"></div>
+        </div>
+      </header>
+      <div id="mobile-hint" class="mobile-hint glass">Нажмите зелёный контур · свайп карточки влево или вправо</div>
+
+      <nav class="sidenav glass" aria-label="Разделы">
+        <button class="nav-btn active" data-section="map" aria-current="page">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 7l6-3 6 3 6-3v13l-6 3-6-3-6 3Z"/><path d="M9 4v13M15 7v13"/></svg>
+          <span>Карта</span>
+        </button>
+        <button class="nav-btn" data-section="analytics">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 19V5M4 19h16"/><path d="M8 15l4-5 3 3 5-7"/></svg>
+          <span>Аналитика</span>
+        </button>
+        <button class="nav-btn" data-section="compare">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="7" height="16" rx="1.5"/><rect x="14" y="8" width="7" height="12" rx="1.5"/></svg>
+          <span>Сравнение</span>
+          <span class="nav-badge" id="badge-compare" hidden>0</span>
+        </button>
+        <button class="nav-btn" data-section="reports">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M7 3h7l5 5v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z"/><path d="M14 3v6h6M8 13h8M8 17h6"/></svg>
+          <span>Отчёты</span>
+        </button>
+        <button class="nav-btn nav-fav" data-section="favorites">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 4l2.2 4.6 5 .7-3.6 3.5.9 5.1L12 15.8 7.5 18.9l.9-5.1L4.8 10.3l5-.7Z"/></svg>
+          <span>Избранное</span>
+          <span class="nav-badge" id="badge-fav" hidden>0</span>
+        </button>
+      </nav>
+
+      <div class="map-controls glass">
+        <div class="ctrl-title">Камера</div>
+        <button class="ctrl-btn" id="btn-me" aria-label="Моё положение"><span class="label">Моё положение</span></button>
+        <button class="ctrl-btn" id="btn-reset" aria-label="Сбросить вид"><span class="label">Сбросить вид</span></button>
+        <div class="ctrl-title">Режим карты</div>
+        <div class="modes" id="map-modes">
+          <button data-mode="standard" class="active">Карта</button>
+          <button data-mode="analytics">Аналитика</button>
+          <button data-mode="investment">Инвестиции</button>
+          <button data-mode="risk">Риски</button>
+        </div>
+        <div class="ctrl-title">Слои</div>
+        <div id="layer-toggles"></div>
+        <button class="btn ghost" id="btn-reset-layers" style="width:100%;margin-top:4px">Сбросить слои</button>
+      </div>
+
+      <div id="empty" class="empty glass">
+        <h2>Терра<span>Пульс</span></h2>
+        <p>Комплексная аналитика земельных участков</p>
+        <p>Выберите участок на карте или найдите его по кадастровому номеру</p>
+        <button class="cta" id="btn-pick">Выбрать участок на карте →</button>
+      </div>
+
+      <div class="mobile-zoom" id="mobile-zoom">
+        <button class="icon-btn" id="btn-zoom-in" aria-label="Приблизить" type="button">+</button>
+        <button class="icon-btn" id="btn-zoom-out" aria-label="Отдалить" type="button">−</button>
+        <button class="icon-btn" id="btn-locate-m" aria-label="Моё положение" type="button">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg>
+        </button>
+        <button class="icon-btn" id="btn-layers-m" aria-label="Слои" type="button">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 4 3 9l9 5 9-5-9-5Z"/><path d="M3 14l9 5 9-5"/></svg>
+        </button>
+      </div>
+      <aside id="right-panel" class="right-panel glass" hidden></aside>
+
+      <footer class="bottombar glass">
+        <div class="meta" id="bottom-meta">
+          <div>Режим: <b id="bm-mode">Карта</b></div>
+          <div>Категория: <b id="bm-cat">Все категории</b></div>
+          <div>Выбрано: <b id="bm-sel">нет</b></div>
+        </div>
+        <div class="attr" id="attribution">© OpenFreeMap © OpenMapTiles © OpenStreetMap</div>
+      </footer>
+    </div>
+
+    <div id="tooltip" class="tooltip glass"></div>
+    <div id="modal-back" class="modal-back" role="dialog" aria-modal="true">
+      <div class="modal glass" id="modal"></div>
+    </div>
+    <div id="toast" class="toast glass" role="status"></div>
+    <div id="map-loader" class="map-loader">Загрузка карты…</div>
+    <div id="coach" class="coach" hidden>
+      <div class="coach-card glass">
+        <div class="panel-kicker">Как пользоваться</div>
+        <p id="coach-text"></p>
+        <button class="btn primary" id="coach-next" type="button">Далее</button>
+      </div>
+    </div>
+    <div id="print-root" hidden></div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+  <script>
+  /* =========================================================
+     ТерраПульс MVP — один файл, только frontend.
+     Сервисы возвращают Promise и имитируют API (300–700 мс).
+     Чтобы использовать MapTiler: localStorage.setItem('MAPTILER_KEY', 'ваш_ключ')
+     ========================================================= */
+  (function () {
+    "use strict";
+
+    const MAPTILER_KEY = localStorage.getItem("MAPTILER_KEY") || "";
+    const DARK_RASTER_STYLE = {
+      version: 8,
+      name: "TerraPulse Dark",
+      glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
+      sources: {
+        base: {
+          type: "raster",
+          tiles: [
+            "https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png",
+            "https://b.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png",
+            "https://c.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}@2x.png"
+          ],
+          tileSize: 256,
+          attribution: "© CARTO © OpenStreetMap"
+        }
+      },
+      layers: [
+        { id: "background", type: "background", paint: { "background-color": "#050706" } },
+        {
+          id: "base-dark",
+          type: "raster",
+          source: "base",
+          paint: {
+            "raster-opacity": 0.78,
+            "raster-saturation": -0.25,
+            "raster-contrast": 0.08,
+            "raster-brightness-max": 0.82
+          }
+        }
+      ]
+    };
+    const MAP_STYLE = MAPTILER_KEY
+      ? "https://api.maptiler.com/maps/dataviz-dark/style.json?key=" + encodeURIComponent(MAPTILER_KEY)
+      : DARK_RASTER_STYLE;
+
+    const mapConfig = {
+      defaultCenter: [56.2502, 58.0105],
+      defaultZoom: 12.1,
+      selectZoom: 14.4
+    };
+
+    const LAYERS = [
+      { id: "parcels", label: "Земельные участки", on: true },
+      { id: "roads", label: "Дороги", on: true },
+      { id: "infrastructure", label: "Инфраструктура", on: false },
+      { id: "communications", label: "Коммуникации", on: false },
+      { id: "restrictions", label: "Ограничения", on: false },
+      { id: "development", label: "Застройка", on: false },
+      { id: "future", label: "Перспективное развитие", on: false }
+    ];
+
+    const CATEGORIES = ["Все категории", "ИЖС", "ЛПХ", "СНТ", "Коммерческое использование", "Промышленность", "Сельхозназначение"];
+    const MODE_LABEL = { standard: "Карта", analytics: "Аналитика", investment: "Инвестиции", risk: "Риски" };
+
+    function rect(lng, lat, w, h) {
+      return [[ [lng, lat], [lng + w, lat], [lng + w, lat + h], [lng, lat + h], [lng, lat] ]];
+    }
+
+    const PARCELS = [
+      { id: "parcel-001", cadastralNumber: "59:01:4410013:89", address: "Пермский край, г. Пермь, ул. Ленина, уч. 12", area: 1200, category: "Земли населённых пунктов", purpose: "ИЖС", price: 850000, pricePerM2: 708, score: 82, riskLevel: "low", infrastructureScore: 8.2, transportScore: 8.7, developmentScore: 7.9, restrictionScore: 7.0, lng: 56.248, lat: 58.012, w: 0.0048, h: 0.0026,
+        communications: { electricity: "Рядом", gas: "1.2 км", water: "600 м", sewer: "900 м" },
+        infrastructure: { shops: "850 м", school: "2.4 км", hospital: "3.1 км", stop: "420 м" },
+        restrictions: ["Требуется проверка охранной зоны ЛЭП"],
+        pros: ["Развитая транспортная сеть", "Электричество рядом", "Развитая инфраструктура", "Перспективное развитие территории"],
+        cons: ["Отсутствует газ в границах участка", "Требуется дополнительная проверка ограничения"] },
+      { id: "parcel-002", cadastralNumber: "59:01:4410014:12", address: "Пермский край, г. Пермь, ул. Попова, 48", area: 980, category: "Земли населённых пунктов", purpose: "ЛПХ", price: 620000, pricePerM2: 633, score: 74, riskLevel: "low", infrastructureScore: 7.4, transportScore: 7.8, developmentScore: 7.1, restrictionScore: 7.6, lng: 56.261, lat: 58.018, w: 0.0042, h: 0.0022,
+        communications: { electricity: "На участке", gas: "800 м", water: "На участке", sewer: "1.1 км" },
+        infrastructure: { shops: "1.1 км", school: "1.8 км", hospital: "2.6 км", stop: "260 м" },
+        restrictions: [],
+        pros: ["Вода и электричество на участке", "Тихая жилая зона"],
+        cons: ["Канализация удалена", "Скромный потенциал роста цены"] },
+      { id: "parcel-003", cadastralNumber: "59:01:2803012:44", address: "Пермский край, г. Пермь, СНТ «Рассвет», уч. 17", area: 760, category: "Земли сельхозназначения", purpose: "СНТ", price: 410000, pricePerM2: 539, score: 68, riskLevel: "medium", infrastructureScore: 5.8, transportScore: 6.2, developmentScore: 7.4, restrictionScore: 6.4, lng: 56.228, lat: 57.998, w: 0.0036, h: 0.002,
+        communications: { electricity: "На участке", gas: "Нет", water: "Колодец", sewer: "Нет" },
+        infrastructure: { shops: "2.8 км", school: "4.1 км", hospital: "6.0 км", stop: "1.5 км" },
+        restrictions: ["Водоохранная зона в 180 м"],
+        pros: ["Низкая цена входа", "Перспектива перевода статуса"],
+        cons: ["Слабая инфраструктура", "Нет газа и центральной канализации"] },
+      { id: "parcel-004", cadastralNumber: "59:01:4300011:03", address: "Пермский край, г. Пермь, шоссе Космонавтов, 118", area: 2400, category: "Земли населённых пунктов", purpose: "Коммерческое использование", price: 4200000, pricePerM2: 1750, score: 79, riskLevel: "low", infrastructureScore: 8.8, transportScore: 9.1, developmentScore: 8.0, restrictionScore: 6.8, lng: 56.236, lat: 58.004, w: 0.006, h: 0.0028,
+        communications: { electricity: "На участке", gas: "На участке", water: "На участке", sewer: "На участке" },
+        infrastructure: { shops: "120 м", school: "1.2 км", hospital: "2.0 км", stop: "80 м" },
+        restrictions: ["Придорожный сервитут"],
+        pros: ["Трафик и транспорт", "Полные коммуникации"],
+        cons: ["Высокая цена за м²", "Шум от магистрали"] },
+      { id: "parcel-005", cadastralNumber: "59:01:4100008:77", address: "Пермский край, г. Пермь, Индустриальный район, проезд 5", area: 5600, category: "Земли промышленности", purpose: "Промышленность", price: 6800000, pricePerM2: 1214, score: 61, riskLevel: "medium", infrastructureScore: 7.1, transportScore: 7.6, developmentScore: 6.2, restrictionScore: 4.8, lng: 56.272, lat: 57.992, w: 0.0072, h: 0.0034,
+        communications: { electricity: "На участке", gas: "На участке", water: "На участке", sewer: "На участке" },
+        infrastructure: { shops: "1.9 км", school: "3.4 км", hospital: "2.8 км", stop: "700 м" },
+        restrictions: ["Санитарная зона производства", "ЛЭП по восточной границе"],
+        pros: ["Готовые мощности", "Подъезд для грузовиков"],
+        cons: ["Санитарные ограничения", "Слабая ликвидность для жилья"] },
+      { id: "parcel-006", cadastralNumber: "59:01:1502019:21", address: "Пермский край, Пермский район, д. Кондратово, поле 3", area: 18400, category: "Земли сельхозназначения", purpose: "Сельхозназначение", price: 2100000, pricePerM2: 114, score: 55, riskLevel: "medium", infrastructureScore: 4.2, transportScore: 5.1, developmentScore: 6.8, restrictionScore: 6.0, lng: 56.198, lat: 57.986, w: 0.0105, h: 0.0044,
+        communications: { electricity: "1.8 км", gas: "Нет", water: "Скважина", sewer: "Нет" },
+        infrastructure: { shops: "4.6 км", school: "5.2 км", hospital: "8.4 км", stop: "3.1 км" },
+        restrictions: ["Сельхозоборот, смена ВРИ сложная"],
+        pros: ["Большая площадь", "Низкая цена за м²"],
+        cons: ["Удалённость коммуникаций", "Ограничения по использованию"] },
+      { id: "parcel-007", cadastralNumber: "59:01:4410022:05", address: "Пермский край, г. Пермь, ул. Куйбышева, 9", area: 900, category: "Земли населённых пунктов", purpose: "ИЖС", price: 1450000, pricePerM2: 1611, score: 88, riskLevel: "low", infrastructureScore: 9.1, transportScore: 9.0, developmentScore: 8.4, restrictionScore: 8.2, lng: 56.243, lat: 58.008, w: 0.0038, h: 0.0021,
+        communications: { electricity: "На участке", gas: "На участке", water: "На участке", sewer: "На участке" },
+        infrastructure: { shops: "240 м", school: "650 м", hospital: "1.4 км", stop: "180 м" },
+        restrictions: [],
+        pros: ["Центр и все сети", "Школа в пешей доступности", "Высокая ликвидность"],
+        cons: ["Высокая цена входа"] },
+      { id: "parcel-008", cadastralNumber: "59:01:3204011:63", address: "Пермский край, г. Пермь, Мотовилихинский район, ул. Уральская, 71", area: 1100, category: "Земли населённых пунктов", purpose: "ИЖС", price: 780000, pricePerM2: 709, score: 71, riskLevel: "low", infrastructureScore: 7.6, transportScore: 7.2, developmentScore: 6.9, restrictionScore: 7.4, lng: 56.278, lat: 58.022, w: 0.0044, h: 0.0023,
+        communications: { electricity: "На участке", gas: "900 м", water: "На участке", sewer: "1.4 км" },
+        infrastructure: { shops: "600 м", school: "1.1 км", hospital: "2.2 км", stop: "350 м" },
+        restrictions: [],
+        pros: ["Сбалансированная цена", "Жилая застройка вокруг"],
+        cons: ["Газ не подведён"] },
+      { id: "parcel-009", cadastralNumber: "59:01:3204020:18", address: "Пермский край, г. Пермь, ул. Докучаева, 4", area: 1340, category: "Земли населённых пунктов", purpose: "ЛПХ", price: 540000, pricePerM2: 403, score: 64, riskLevel: "medium", infrastructureScore: 6.4, transportScore: 6.0, developmentScore: 6.5, restrictionScore: 5.9, lng: 56.286, lat: 58.006, w: 0.005, h: 0.0025,
+        communications: { electricity: "Рядом", gas: "Нет", water: "800 м", sewer: "Нет" },
+        infrastructure: { shops: "1.6 км", school: "2.7 км", hospital: "3.9 км", stop: "900 м" },
+        restrictions: ["Частично в зоне возможного подтопления"],
+        pros: ["Просторный надел", "Цена ниже рынка"],
+        cons: ["Риск подтопления", "Слабые сети"] },
+      { id: "parcel-010", cadastralNumber: "59:01:2803088:09", address: "Пермский край, г. Пермь, СНТ «Кама», уч. 42", area: 620, category: "Земли сельхозназначения", purpose: "СНТ", price: 290000, pricePerM2: 468, score: 59, riskLevel: "medium", infrastructureScore: 5.1, transportScore: 5.4, developmentScore: 6.1, restrictionScore: 6.6, lng: 56.214, lat: 58.026, w: 0.0032, h: 0.0018,
+        communications: { electricity: "На участке", gas: "Нет", water: "Колодец", sewer: "Нет" },
+        infrastructure: { shops: "3.2 км", school: "4.8 км", hospital: "7.1 км", stop: "2.0 км" },
+        restrictions: [],
+        pros: ["Самый доступный вход"],
+        cons: ["Сезонность", "Слабый транспорт"] },
+      { id: "parcel-011", cadastralNumber: "59:01:4300102:31", address: "Пермский край, г. Пермь, ул. Мира, 26", area: 1800, category: "Земли населённых пунктов", purpose: "Коммерческое использование", price: 3100000, pricePerM2: 1722, score: 84, riskLevel: "low", infrastructureScore: 8.9, transportScore: 8.6, developmentScore: 8.3, restrictionScore: 7.7, lng: 56.254, lat: 58.001, w: 0.0052, h: 0.0024,
+        communications: { electricity: "На участке", gas: "На участке", water: "На участке", sewer: "На участке" },
+        infrastructure: { shops: "90 м", school: "900 м", hospital: "1.6 км", stop: "110 м" },
+        restrictions: [],
+        pros: ["Витрина и пешеходный трафик", "Полный пакет сетей"],
+        cons: ["Конкуренция ритейла рядом"] },
+      { id: "parcel-012", cadastralNumber: "59:01:3601007:54", address: "Пермский край, г. Пермь, Кировский район, ул. Маршала Жукова, 15", area: 1050, category: "Земли населённых пунктов", purpose: "ИЖС", price: 690000, pricePerM2: 657, score: 77, riskLevel: "low", infrastructureScore: 7.8, transportScore: 7.5, developmentScore: 8.1, restrictionScore: 7.3, lng: 56.188, lat: 58.008, w: 0.004, h: 0.0022,
+        communications: { electricity: "На участке", gas: "400 м", water: "На участке", sewer: "700 м" },
+        infrastructure: { shops: "500 м", school: "1.3 км", hospital: "2.4 км", stop: "300 м" },
+        restrictions: [],
+        pros: ["Район растёт", "Газ близко"],
+        cons: ["Удалённость от центра"] },
+      { id: "parcel-013", cadastralNumber: "59:01:4100115:02", address: "Пермский край, г. Пермь, промзона Заостровка", area: 8200, category: "Земли промышленности", purpose: "Промышленность", price: 5400000, pricePerM2: 659, score: 52, riskLevel: "high", infrastructureScore: 6.6, transportScore: 6.8, developmentScore: 5.1, restrictionScore: 3.4, lng: 56.265, lat: 57.978, w: 0.008, h: 0.0036,
+        communications: { electricity: "На участке", gas: "На участке", water: "На участке", sewer: "Частично" },
+        infrastructure: { shops: "2.4 км", school: "4.0 км", hospital: "3.3 км", stop: "1.1 км" },
+        restrictions: ["Санитарная зона", "Возможное загрязнение грунта"],
+        pros: ["Крупный формат", "Подъезд с двух сторон"],
+        cons: ["Высокий риск", "Нужна экологическая проверка"] },
+      { id: "parcel-014", cadastralNumber: "59:01:1502080:11", address: "Пермский край, Пермский район, с. Лобаново, поле север", area: 24600, category: "Земли сельхозназначения", purpose: "Сельхозназначение", price: 1750000, pricePerM2: 71, score: 48, riskLevel: "medium", infrastructureScore: 3.8, transportScore: 4.6, developmentScore: 5.9, restrictionScore: 5.5, lng: 56.304, lat: 57.988, w: 0.011, h: 0.0048,
+        communications: { electricity: "2.4 км", gas: "Нет", water: "Нет", sewer: "Нет" },
+        infrastructure: { shops: "6.1 км", school: "6.8 км", hospital: "11 км", stop: "4.4 км" },
+        restrictions: ["Только сельхозиспользование"],
+        pros: ["Масштаб для агропроекта"],
+        cons: ["Почти нет сетей", "Долгий цикл сделки"] },
+      { id: "parcel-015", cadastralNumber: "59:01:4410001:01", address: "Пермский край, г. Пермь, эспланада, квартал 1", area: 720, category: "Земли населённых пунктов", purpose: "ИЖС", price: 2100000, pricePerM2: 2917, score: 91, riskLevel: "low", infrastructureScore: 9.6, transportScore: 9.4, developmentScore: 8.8, restrictionScore: 8.6, lng: 56.239, lat: 58.016, w: 0.0032, h: 0.0018,
+        communications: { electricity: "На участке", gas: "На участке", water: "На участке", sewer: "На участке" },
+        infrastructure: { shops: "60 м", school: "400 м", hospital: "900 м", stop: "70 м" },
+        restrictions: [],
+        pros: ["Максимальный пульс", "Премиальная локация", "Все сети и сервисы"],
+        cons: ["Премиальная цена"] },
+      { id: "parcel-016", cadastralNumber: "59:01:3601099:28", address: "Пермский край, г. Пермь, Закамск, ул. Подлесная, 8", area: 1280, category: "Земли населённых пунктов", purpose: "ЛПХ", price: 510000, pricePerM2: 398, score: 70, riskLevel: "low", infrastructureScore: 6.9, transportScore: 6.7, developmentScore: 7.6, restrictionScore: 7.1, lng: 56.176, lat: 57.999, w: 0.0046, h: 0.0024,
+        communications: { electricity: "На участке", gas: "1.0 км", water: "На участке", sewer: "1.6 км" },
+        infrastructure: { shops: "700 м", school: "1.5 км", hospital: "2.9 км", stop: "480 м" },
+        restrictions: [],
+        pros: ["Спокойный район", "Есть запас по площади"],
+        cons: ["Мост/удалённость от центра"] }
+    ];
+
+    const INFRA_POINTS = [
+      { name: "Школа № 9", kind: "school", coordinates: [56.246, 58.010] },
+      { name: "Магнит", kind: "shop", coordinates: [56.251, 58.007] },
+      { name: "Городская больница", kind: "hospital", coordinates: [56.257, 58.014] },
+      { name: "Остановка «Эспланада»", kind: "stop", coordinates: [56.241, 58.015] },
+      { name: "АЗС", kind: "gas", coordinates: [56.234, 58.003] },
+      { name: "Аптека", kind: "pharm", coordinates: [56.249, 58.009] },
+      { name: "Школа № 22", kind: "school", coordinates: [56.275, 58.020] },
+      { name: "Пятёрочка", kind: "shop", coordinates: [56.190, 58.006] }
+    ];
+
+    function featureCollection(features) {
+      return { type: "FeatureCollection", features: features };
+    }
+
+    function parcelsToGeoJSON(list) {
+      return featureCollection(list.map((p, i) => ({
+        type: "Feature",
+        id: i + 1,
+        properties: {
+          id: p.id,
+          cadastralNumber: p.cadastralNumber,
+          address: p.address,
+          area: p.area,
+          purpose: p.purpose,
+          score: p.score,
+          riskLevel: p.riskLevel,
+          price: p.price
+        },
+        geometry: { type: "Polygon", coordinates: rect(p.lng, p.lat, p.w, p.h) }
+      })));
+    }
+
+    function centroid(p) {
+      return [p.lng + p.w / 2, p.lat + p.h / 2];
+    }
+
+    const GEO = {
+      parcels: parcelsToGeoJSON(PARCELS),
+      infrastructure: featureCollection(INFRA_POINTS.map((d, i) => ({
+        type: "Feature", id: i + 1, properties: d, geometry: { type: "Point", coordinates: d.coordinates }
+      }))),
+      communications: featureCollection([
+        { type: "Feature", properties: { kind: "electricity" }, geometry: { type: "LineString", coordinates: [[56.20, 58.02], [56.24, 58.016], [56.27, 58.01], [56.30, 57.995]] } },
+        { type: "Feature", properties: { kind: "gas" }, geometry: { type: "LineString", coordinates: [[56.22, 57.99], [56.24, 58.00], [56.255, 58.01], [56.27, 58.018]] } },
+        { type: "Feature", properties: { kind: "water" }, geometry: { type: "LineString", coordinates: [[56.18, 58.00], [56.23, 58.006], [56.26, 58.008], [56.29, 58.004]] } },
+        { type: "Feature", properties: { kind: "sewer" }, geometry: { type: "LineString", coordinates: [[56.21, 58.03], [56.24, 58.02], [56.25, 58.00], [56.26, 57.985]] } }
+      ]),
+      restrictions: featureCollection([
+        { type: "Feature", properties: { kind: "water", name: "Водоохранная зона" }, geometry: { type: "Polygon", coordinates: rect(56.220, 57.994, 0.018, 0.008) } },
+        { type: "Feature", properties: { kind: "power", name: "Охранная зона ЛЭП" }, geometry: { type: "Polygon", coordinates: rect(56.268, 57.988, 0.016, 0.01) } },
+        { type: "Feature", properties: { kind: "sanitary", name: "Санитарная зона" }, geometry: { type: "Polygon", coordinates: rect(56.258, 57.974, 0.02, 0.01) } }
+      ]),
+      development: featureCollection([
+        { type: "Feature", properties: { kind: "future-road", name: "Проектируемая дорога" }, geometry: { type: "LineString", coordinates: [[56.20, 58.03], [56.23, 58.02], [56.26, 58.018], [56.29, 58.012]] } },
+        { type: "Feature", properties: { kind: "future-housing", name: "Жилая застройка" }, geometry: { type: "Polygon", coordinates: rect(56.182, 58.012, 0.014, 0.008) } }
+      ]),
+      roads: featureCollection([
+        { type: "Feature", properties: { name: "Аналитический коридор" }, geometry: { type: "LineString", coordinates: [[56.17, 58.005], [56.22, 58.008], [56.25, 58.010], [56.29, 58.012]] } }
+      ])
+    };
+
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const mockDelay = () => wait(300 + Math.random() * 400);
+
+    const parcelService = {
+      async getParcels() { await mockDelay(); return PARCELS.map((p) => Object.assign({}, p)); },
+      async getParcelById(id) {
+        await mockDelay();
+        const p = PARCELS.find((x) => x.id === id);
+        if (!p) { const err = new Error("NOT_FOUND"); throw err; }
+        return Object.assign({}, p, { coordinates: centroid(p) });
+      },
+      async searchParcels(query) {
+        await mockDelay();
+        const q = String(query || "").trim().toLowerCase();
+        if (!q) return [];
+        const coord = q.replace(/\s+/g, "").match(/^(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/);
+        if (coord) {
+          const a = parseFloat(coord[1]), b = parseFloat(coord[2]);
+          const lng = a > 40 ? a : b;
+          const lat = a > 40 ? b : a;
+          return PARCELS
+            .map((p) => ({ p, d: Math.hypot(p.lng + p.w / 2 - lng, p.lat + p.h / 2 - lat) }))
+            .sort((x, y) => x.d - y.d)
+            .slice(0, 5)
+            .map((x) => x.p);
+        }
+        return PARCELS.filter((p) =>
+          p.cadastralNumber.toLowerCase().includes(q) ||
+          p.address.toLowerCase().includes(q) ||
+          p.id.toLowerCase().includes(q) ||
+          p.purpose.toLowerCase().includes(q)
+        ).slice(0, 8);
+      }
+    };
+
+    const analyticsService = {
+      async getParcelAnalytics(id) {
+        const p = await parcelService.getParcelById(id);
+        return {
+          score: p.score,
+          riskLevel: p.riskLevel,
+          infrastructureScore: p.infrastructureScore,
+          transportScore: p.transportScore,
+          developmentScore: p.developmentScore,
+          restrictionScore: p.restrictionScore,
+          communications: p.communications,
+          infrastructure: p.infrastructure,
+          restrictions: p.restrictions,
+          pros: p.pros,
+          cons: p.cons
+        };
+      }
+    };
+
+    const reportService = {
+      async getReportPreview(id) {
+        const p = await parcelService.getParcelById(id);
+        const a = await analyticsService.getParcelAnalytics(id);
+        return { parcel: p, analytics: a, createdAt: new Date().toISOString() };
+      }
+    };
+
+    const mapService = {
+      async getParcelCollection() { await mockDelay(); return GEO.parcels; },
+      async getLayerData(name) { await wait(180); return GEO[name]; }
+    };
+
+    const cadastralProvider = {
+      name: "MockCadastralProvider",
+      getByNumber: (n) => parcelService.searchParcels(n)
+    };
+
+    const state = {
+      selectedId: null,
+      section: "map",
+      mapMode: "standard",
+      category: "Все категории",
+      layers: Object.fromEntries(LAYERS.map((l) => [l.id, l.on])),
+      comparison: [],
+      favorites: JSON.parse(localStorage.getItem("terrapulse:fav") || "[]"),
+      loading: false,
+      interacting: false,
+      sheet: "half"
+    };
+
+    let map, hoverId = null, selectedFid = null, ambientTimer = null, searchTimer = null, sheetBound = false;
+
+    const isMobile = () => window.matchMedia("(max-width: 767px)").matches;
+    const isTablet = () => window.matchMedia("(min-width: 768px) and (max-width: 1199px)").matches;
+
+    function haptic(ms) {
+      if (isMobile() && navigator.vibrate) navigator.vibrate(ms || 12);
+    }
+
+    function rememberRecent(id) {
+      const prev = JSON.parse(localStorage.getItem("terrapulse:recent") || "[]").filter((x) => x !== id);
+      localStorage.setItem("terrapulse:recent", JSON.stringify([id].concat(prev).slice(0, 5)));
+    }
+
+    function updateBadges() {
+      const c = $("badge-compare");
+      const f = $("badge-fav");
+      if (c) { c.textContent = String(state.comparison.length); c.hidden = !state.comparison.length; }
+      if (f) { f.textContent = String(state.favorites.length); f.hidden = !state.favorites.length; }
+    }
+
+    function updateZoomOffset() {
+      if (!isMobile()) {
+        document.documentElement.style.removeProperty("--zoom-bottom");
+        return;
+      }
+      const panel = $("right-panel");
+      const open = panel && !panel.hidden;
+      const ratio = { collapsed: 0.22, half: 0.38, expanded: 0.72 }[state.sheet] || 0.38;
+      const extra = open ? Math.round(window.innerHeight * ratio) + 12 : 88;
+      document.documentElement.style.setProperty("--zoom-bottom", extra + "px");
+    }
+
+    function syncMobileChrome() {
+      const hint = $("mobile-hint");
+      const showHint = isMobile() && state.section === "map" && !state.selectedId;
+      if (hint) hint.style.display = showHint ? "block" : "none";
+      const pill = $("btn-filters");
+      if (pill) {
+        pill.textContent = CAT_SHORT[state.category] || state.category;
+        pill.classList.toggle("active", state.category !== "Все категории");
+      }
+      updateZoomOffset();
+      updateBadges();
+    }
+
+    function flyToParcel(p) {
+      if (!map) return;
+      const opts = { center: p.coordinates, zoom: mapConfig.selectZoom, duration: isMobile() ? 850 : 1200, essential: true };
+      if (isMobile()) {
+        const ratio = { collapsed: 0.22, half: 0.38, expanded: 0.72 }[state.sheet] || 0.38;
+        opts.padding = {
+          top: 130,
+          bottom: Math.round(window.innerHeight * ratio) + 86,
+          left: 20,
+          right: 72
+        };
+      }
+      map.flyTo(opts);
+    }
+
+    function neighborParcel(dir) {
+      const list = filteredParcels();
+      if (!list.length || !state.selectedId) return;
+      const i = list.findIndex((p) => p.id === state.selectedId);
+      const next = list[(i + dir + list.length) % list.length];
+      if (next) selectParcel(next.id);
+    }
+
+    const $ = (id) => document.getElementById(id);
+    const money = (n) => new Intl.NumberFormat("ru-RU").format(n) + " ₽";
+    const area = (n) => new Intl.NumberFormat("ru-RU").format(n) + " м²";
+    const riskLabel = (r) => ({ low: "Низкий уровень", medium: "Средний уровень", high: "Высокий уровень" }[r] || r);
+    const attractiveness = (s) => s >= 80 ? "Высокая привлекательность" : s >= 65 ? "Средняя привлекательность" : "Требует осторожности";
+
+    function toast(text) {
+      const el = $("toast");
+      el.textContent = text;
+      el.classList.add("show");
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.remove("show"), 2400);
+    }
+
+    function openModal(html) {
+      $("modal").innerHTML = html;
+      $("modal-back").classList.add("open");
+      const close = $("modal").querySelector("[data-close]");
+      if (close) close.focus();
+      bindModalSwipe();
+    }
+    function closeModal() { $("modal-back").classList.remove("open"); }
+
+    function bindModalSwipe() {
+      const modal = $("modal");
+      if (!modal || !isMobile()) return;
+      let y0 = 0, dragging = false;
+      modal.ontouchstart = (e) => { dragging = true; y0 = e.touches[0].clientY; };
+      modal.ontouchmove = (e) => {
+        if (!dragging) return;
+        const dy = e.touches[0].clientY - y0;
+        if (dy > 0) modal.style.transform = "translateY(" + dy + "px)";
+      };
+      modal.ontouchend = (e) => {
+        dragging = false;
+        const dy = (e.changedTouches[0] && e.changedTouches[0].clientY) - y0;
+        modal.style.transform = "";
+        if (dy > 80) closeModal();
+      };
+    }
+
+    function countUp(el, to, suffix) {
+      const start = performance.now();
+      const from = 0;
+      const step = (t) => {
+        const k = Math.min(1, (t - start) / 700);
+        const eased = 1 - Math.pow(1 - k, 3);
+        el.textContent = (from + (to - from) * eased).toFixed(to % 1 ? 1 : 0) + (suffix || "");
+        if (k < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    }
+
+    function getParcel(id) { return PARCELS.find((p) => p.id === id); }
+
+    function filteredParcels() {
+      if (state.category === "Все категории") return PARCELS;
+      return PARCELS.filter((p) => p.purpose === state.category);
+    }
+
+    function applyCategoryFilter() {
+      if (!map || !map.getLayer("terra-parcels-fill")) return;
+      const filter = state.category === "Все категории" ? null : ["==", ["get", "purpose"], state.category];
+      map.setFilter("terra-parcels-fill", filter);
+      map.setFilter("terra-parcels-outline", filter);
+      if (map.getLayer("terra-parcels-dot")) map.setFilter("terra-parcels-dot", filter);
+    }
+
+    function applyLayerVisibility() {
+      if (!map) return;
+      const vis = (on) => on ? "visible" : "none";
+      const set = (layer, on) => { if (map.getLayer(layer)) map.setLayoutProperty(layer, "visibility", vis(on)); };
+      set("terra-parcels-fill", state.layers.parcels);
+      set("terra-parcels-outline", state.layers.parcels);
+      set("terra-parcels-dot", state.layers.parcels);
+      set("terra-roads", state.layers.roads);
+      set("terra-infra", state.layers.infrastructure);
+      set("terra-infra-label", state.layers.infrastructure);
+      ["electricity", "gas", "water", "sewer"].forEach((k) => set("terra-comm-" + k, state.layers.communications));
+      set("terra-restr-fill", state.layers.restrictions);
+      set("terra-restr-line", state.layers.restrictions);
+      set("terra-dev-fill", state.layers.development || state.layers.future);
+      set("terra-dev-line", state.layers.future || state.layers.development);
+    }
+
+    function applyMapMode() {
+      if (!map || !map.getLayer("terra-parcels-fill")) return;
+      const mode = state.mapMode;
+      let fill = [
+        "case",
+        ["boolean", ["feature-state", "selected"], false], "rgba(57,255,90,0.32)",
+        ["boolean", ["feature-state", "hover"], false], "rgba(57,255,90,0.18)",
+        "rgba(57,255,90,0.07)"
+      ];
+      if (mode === "analytics" || mode === "investment") {
+        fill = [
+          "case",
+          ["boolean", ["feature-state", "selected"], false], "rgba(57,255,90,0.36)",
+          [">=", ["get", "score"], 80], "rgba(57,255,90,0.22)",
+          [">=", ["get", "score"], 60], "rgba(180,160,40,0.20)",
+          "rgba(180,48,40,0.20)"
+        ];
+      }
+      if (mode === "risk") {
+        fill = [
+          "match", ["get", "riskLevel"],
+          "high", "rgba(255,80,50,0.26)",
+          "medium", "rgba(212,180,74,0.20)",
+          "rgba(57,255,90,0.08)"
+        ];
+      }
+      map.setPaintProperty("terra-parcels-fill", "fill-color", fill);
+      if (state.layers.restrictions && mode === "risk") {
+        map.setPaintProperty("terra-restr-fill", "fill-opacity", 0.28);
+      } else if (map.getLayer("terra-restr-fill")) {
+        map.setPaintProperty("terra-restr-fill", "fill-opacity", 0.16);
+      }
+    }
+
+    function setFeatureFlags(fid, flags) {
+      if (!map || fid == null) return;
+      map.setFeatureState({ source: "terra-parcels", id: fid }, flags);
+    }
+
+    function fidByParcelId(id) {
+      return id || null;
+    }
+
+    async function selectParcel(id, fromSearch) {
+      try {
+        state.loading = true;
+        renderRightSkeleton();
+        const p = await parcelService.getParcelById(id);
+        if (selectedFid) setFeatureFlags(selectedFid, { selected: false, hover: false });
+        state.selectedId = p.id;
+        selectedFid = fidByParcelId(p.id);
+        setFeatureFlags(selectedFid, { selected: true });
+        $("empty").hidden = true;
+        state.sheet = isMobile() ? "half" : state.sheet;
+        rememberRecent(p.id);
+        haptic(14);
+        flyToParcel(p);
+        if (fromSearch && state.section === "map") state.section = "map";
+        renderAll();
+        updateBottom();
+      } catch (e) {
+        openModal(errorBox("Участок не найден", "Проверьте кадастровый номер или попробуйте другой запрос."));
+      } finally {
+        state.loading = false;
+      }
+    }
+
+    function clearSelection() {
+      if (selectedFid) setFeatureFlags(selectedFid, { selected: false });
+      state.selectedId = null;
+      selectedFid = null;
+      $("empty").hidden = state.section !== "map";
+      renderAll();
+      updateBottom();
+    }
+
+    function errorBox(title, text) {
+      return `<div class="panel-kicker">Ошибка</div><h3 class="panel-title">${title}</h3><p style="color:var(--muted)">${text}</p><div class="row-btns"><button class="btn" data-close>Закрыть</button></div>`;
+    }
+
+    const CAT_SHORT = {
+      "Все категории": "Все",
+      "Коммерческое использование": "Коммерция",
+      "Сельхозназначение": "Сельхоз"
+    };
+
+    function layerToggleHTML() {
+      return LAYERS.map((l) => `
+        <button class="ctrl-btn" data-layer="${l.id}" aria-pressed="${state.layers[l.id]}">
+          <span class="label">${l.label}</span>
+          <span class="switch ${state.layers[l.id] ? "on" : ""}" aria-hidden="true"><i></i></span>
+        </button>`).join("");
+    }
+
+    function renderLayerToggles() {
+      const box = $("layer-toggles");
+      if (box) box.innerHTML = layerToggleHTML();
+    }
+
+    function categoryChips() {
+      return `<div class="chips">${CATEGORIES.map((c) =>
+        `<button class="chip-filter ${c === state.category ? "active" : ""}" data-cat="${c}"><span class="cat-full">${c}</span><span class="cat-short">${CAT_SHORT[c] || c}</span></button>`
+      ).join("")}</div>`;
+    }
+
+    function sheetPeek(p) {
+      if (!p) return "";
+      return `<div class="sheet-peek">
+        <div class="peek-row">
+          <button type="button" class="peek-nav" data-nbr="-1" aria-label="Предыдущий участок">‹</button>
+          <div><b>${p.cadastralNumber}</b><br/><small>${p.purpose} · ${area(p.area)}</small></div>
+          <div class="peek-score">${p.score}</div>
+          <button type="button" class="peek-nav" data-nbr="1" aria-label="Следующий участок">›</button>
+        </div>
+      </div>`;
+    }
+
+    function setSheet(mode) {
+      state.sheet = mode;
+      const panel = $("right-panel");
+      if (!panel) return;
+      panel.classList.remove("sheet-collapsed", "sheet-half", "sheet-expanded");
+      panel.classList.add("sheet-" + mode);
+      updateZoomOffset();
+      if (map && isMobile()) map.resize();
+    }
+
+    function decorateSheet() {
+      const panel = $("right-panel");
+      if (!panel) return;
+      if (!panel.querySelector(".sheet-handle-bar")) {
+        panel.insertAdjacentHTML("afterbegin", `<div class="sheet-handle-bar" id="sheet-handle"></div>`);
+      }
+      if (isMobile()) {
+        if (state.section === "analytics" || state.section === "reports") setSheet(state.sheet === "collapsed" ? "half" : state.sheet);
+        else setSheet(state.sheet);
+      } else {
+        panel.classList.remove("sheet-collapsed", "sheet-half", "sheet-expanded");
+      }
+      bindSheetDrag();
+    }
+
+    function bindSheetDrag() {
+      const panel = $("right-panel");
+      if (!panel || panel._gestures) return;
+      panel._gestures = true;
+      let startX = 0, startY = 0, startH = 0, dragging = false, axis = null;
+      const start = (e) => {
+        if (!isMobile() || !e.touches || e.touches.length !== 1) return;
+        const t = e.target;
+        if (t.closest("button, a, input")) return;
+        dragging = true; axis = null;
+        startX = e.touches[0].clientX;
+        startY = e.touches[0].clientY;
+        startH = panel.getBoundingClientRect().height;
+        state.interacting = true;
+      };
+      const move = (e) => {
+        if (!dragging) return;
+        const dx = e.touches[0].clientX - startX;
+        const dy = e.touches[0].clientY - startY;
+        if (!axis && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+        if (axis === "y") {
+          panel.style.transition = "none";
+          const h = Math.max(96, Math.min(window.innerHeight * 0.82, startH - dy));
+          panel.style.height = h + "px";
+        }
+      };
+      const end = (e) => {
+        if (!dragging) return;
+        dragging = false;
+        const t = (e.changedTouches && e.changedTouches[0]) || {};
+        const dx = (t.clientX || startX) - startX;
+        const hNow = panel.getBoundingClientRect().height / window.innerHeight;
+        panel.style.height = "";
+        panel.style.transition = "";
+        if (axis === "x" && Math.abs(dx) > 56) {
+          haptic(10);
+          neighborParcel(dx < 0 ? 1 : -1);
+        } else if (axis === "y") {
+          if (hNow < 0.28) setSheet("collapsed");
+          else if (hNow < 0.55) setSheet("half");
+          else setSheet("expanded");
+          haptic(8);
+        }
+        axis = null;
+        state.interacting = false;
+      };
+      panel.addEventListener("touchstart", start, { passive: true });
+      panel.addEventListener("touchmove", move, { passive: true });
+      panel.addEventListener("touchend", end);
+    }
+
+    function parcelFacts(p) {
+      return `<div class="kv">
+        <span>Кадастровый номер</span><b>${p.cadastralNumber}</b>
+        <span>Адрес</span><b>${p.address}</b>
+        <span>Назначение</span><b>${p.purpose}</b>
+        <span>Площадь</span><b>${area(p.area)}</b>
+        <span>Стоимость</span><b>${money(p.price)}</b>
+        <span>Цена за м²</span><b>${money(p.pricePerM2)}</b>
+        <span>Риск</span><b>${riskLabel(p.riskLevel)}</b>
+      </div>`;
+    }
+
+    function renderMapPanel() {
+      const p = getParcel(state.selectedId);
+      if (!p) {
+        return `<div class="panel-inner">
+          <div class="panel-kicker">Фильтры</div>
+          <div class="panel-title">Категории</div>
+          ${categoryChips()}
+          <p style="color:var(--muted);margin-top:14px;font-size:13px;line-height:1.45">Выберите участок на карте, чтобы открыть карточку и пульс.</p>
+          <div class="row-btns">
+            <button class="btn ghost" id="btn-clear-sel">Сбросить выбор</button>
+          </div>
+        </div>`;
+      }
+      return `<div class="panel-inner">
+        ${sheetPeek(p)}
+        <div class="panel-kicker">Участок</div>
+        <div class="panel-title">${p.purpose} · ${area(p.area)}</div>
+        <div class="score-hero">
+          <div class="pulse-ring"><strong id="score-num">${p.score}</strong></div>
+          <div>
+            <div>Пульс участка</div>
+            <div style="color:var(--muted);font-size:13px">${p.score} BPM / 100 · ${attractiveness(p.score)}</div>
+            <button class="why" id="btn-why">Почему ${p.score}?</button>
+          </div>
+        </div>
+        <div class="sheet-prices mobile-only"><b>${money(p.price)}</b><span>${money(p.pricePerM2)}/м²</span></div>
+        ${parcelFacts(p)}
+        <div class="row-btns">
+          <button class="btn primary" data-goto="analytics">${isMobile() ? "Открыть анализ →" : "Аналитика"}</button>
+          <button class="btn" id="btn-add-compare">К сравнению</button>
+          <button class="btn" id="btn-fav">${state.favorites.includes(p.id) ? "В избранном" : "В избранное"}</button>
+          <button class="btn" data-open="infra">Инфраструктура</button>
+          <button class="btn ghost" id="btn-clear-sel">Сбросить выбор</button>
+        </div>
+        <div class="desktop-only" style="margin-top:14px">${categoryChips()}</div>
+      </div>`;
+    }
+
+    function renderAnalytics(p, a, loading) {
+      if (!p) {
+        return `<div class="panel-inner"><div class="panel-kicker">Аналитика</div><div class="panel-title">Выберите участок для анализа</div><p style="color:var(--muted)">Карта остаётся на месте. Кликните по контуру или найдите кадастровый номер.</p></div>`;
+      }
+      if (loading) {
+        return `<div class="panel-inner"><div class="panel-kicker">Пульс участка</div><div class="skel" style="height:28px;width:40%"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>`;
+      }
+      const rows = [
+        ["Инфраструктура", a.infrastructureScore, 10],
+        ["Транспорт", a.transportScore, 10],
+        ["Ограничения", a.restrictionScore, 10],
+        ["Перспективность", a.developmentScore, 10]
+      ];
+      return `<div class="panel-inner">
+        ${sheetPeek(p)}
+        <div class="panel-kicker">Пульс участка</div>
+        <div class="panel-title">${a.score} / 100</div>
+        <div class="score-hero">
+          <div class="pulse-ring"><strong id="score-num">0</strong></div>
+          <div>
+            <div>${attractiveness(a.score)}</div>
+            <div style="color:var(--muted);font-size:13px">Риски: ${riskLabel(a.riskLevel)}</div>
+            <button class="why" id="btn-why">Почему ${a.score}?</button>
+          </div>
+        </div>
+        <div class="metrics">
+          ${rows.map(([n, v]) => `<div class="metric"><span>${n}</span><div style="display:flex;align-items:center;gap:8px"><div class="bar"><span data-w="${v * 10}"></span></div><b>${v.toFixed(1)} / 10</b></div></div>`).join("")}
+        </div>
+        <div class="row-btns">
+          <button class="btn" data-open="infra">Инфраструктура</button>
+          <button class="btn" data-open="comm">Коммуникации</button>
+          <button class="btn ghost" id="btn-reset-analysis">Сбросить анализ</button>
+        </div>
+      </div>`;
+    }
+
+    function renderCompare() {
+      const items = state.comparison.map(getParcel).filter(Boolean);
+      while (items.length < 3) items.push(null);
+      const fields = [
+        ["Цена", (p) => money(p.price)],
+        ["Площадь", (p) => area(p.area)],
+        ["Цена за м²", (p) => money(p.pricePerM2)],
+        ["Пульс", (p) => p.score],
+        ["Риски", (p) => riskLabel(p.riskLevel)],
+        ["Инфраструктура", (p) => p.infrastructureScore.toFixed(1)],
+        ["Транспорт", (p) => p.transportScore.toFixed(1)],
+        ["Перспективность", (p) => p.developmentScore.toFixed(1)]
+      ];
+      const chosen = state.comparison.map(getParcel).filter(Boolean);
+      let bestHtml = `<p style="color:var(--muted);font-size:13px">Добавьте до 3 участков кнопкой «К сравнению» на карточке.</p>`;
+      if (chosen.length >= 2) {
+        const best = chosen.slice().sort((a, b) => b.score - a.score)[0];
+        const letter = ["A", "B", "C"][chosen.findIndex((x) => x.id === best.id)];
+        bestHtml = `<div class="best"><b>Лучший вариант — участок ${letter}</b><br/>Участок ${letter} получил максимальную итоговую оценку благодаря лучшей инфраструктуре и транспортной доступности.</div>`;
+      }
+      const best = chosen.slice().sort((a, b) => b.score - a.score)[0];
+      const dlt = (val, ref, higher) => {
+        if (!best || chosen.length < 2) return "";
+        const diff = +(val - ref).toFixed(1);
+        if (!diff) return ` <span class="delta">=</span>`;
+        const good = higher ? diff > 0 : diff < 0;
+        return ` <span class="delta ${good ? "up" : "down"}">${diff > 0 ? "+" : ""}${diff}</span>`;
+      };
+      const swipe = chosen.length
+        ? `<div class="compare-swipe">${chosen.map((p, i) => `<article class="compare-card">
+            <div class="panel-kicker">Участок ${["A","B","C"][i]}${best && p.id === best.id ? " · лучший" : ""}</div>
+            <div class="panel-title" style="font-size:16px">${p.cadastralNumber}</div>
+            <div class="kv">
+              <span>Цена</span><b>${money(p.price)}${dlt(p.price, best ? best.price : p.price, false)}</b>
+              <span>Площадь</span><b>${area(p.area)}</b>
+              <span>Пульс</span><b>${p.score}${dlt(p.score, best ? best.score : p.score, true)}</b>
+              <span>Риски</span><b>${riskLabel(p.riskLevel)}</b>
+              <span>Инфраструктура</span><b>${p.infrastructureScore.toFixed(1)}${dlt(p.infrastructureScore, best ? best.infrastructureScore : p.infrastructureScore, true)}</b>
+              <span>Транспорт</span><b>${p.transportScore.toFixed(1)}${dlt(p.transportScore, best ? best.transportScore : p.transportScore, true)}</b>
+              <span>Перспективность</span><b>${p.developmentScore.toFixed(1)}${dlt(p.developmentScore, best ? best.developmentScore : p.developmentScore, true)}</b>
+            </div>
+          </article>`).join("")}</div>`
+        : "";
+      return `<div class="panel-inner">
+        <div class="panel-kicker">Сравнение</div>
+        <div class="panel-title">До 3 участков</div>
+        <div class="compare-grid">
+          <b></b>${["A","B","C"].map((L, i) => `<b>${items[i] ? "Участок " + L : "—"}</b>`).join("")}
+          <b>Кадастр</b>${items.map((p) => `<span>${p ? p.cadastralNumber : "—"}</span>`).join("")}
+          ${fields.map(([n, fn]) => `<b>${n}</b>${items.map((p) => `<span>${p ? fn(p) : "—"}</span>`).join("")}`).join("")}
+        </div>
+        ${swipe}
+        ${bestHtml}
+        <div class="row-btns"><button class="btn ghost" id="btn-clear-compare">Очистить сравнение</button></div>
+      </div>`;
+    }
+
+    function renderReports(loading) {
+      const p = getParcel(state.selectedId);
+      if (!p) return `<div class="panel-inner"><div class="panel-kicker">Отчёты</div><div class="panel-title">Выберите участок для формирования отчёта</div></div>`;
+      if (loading) return `<div class="panel-inner"><div class="skel" style="height:24px"></div><div class="skel"></div><div class="skel"></div></div>`;
+      return `<div class="panel-inner">
+        ${sheetPeek(p)}
+        <div class="panel-kicker">Аналитический паспорт</div>
+        <div class="panel-title">${p.cadastralNumber}</div>
+        ${parcelFacts(p)}
+        <div class="score-hero" style="margin-top:12px">
+          <div class="pulse-ring"><strong>${p.score}</strong></div>
+          <div>Пульс ${p.score} / 100<br/><span style="color:var(--muted)">Риски: ${riskLabel(p.riskLevel)}</span></div>
+        </div>
+        <div class="row-btns">
+          <button class="btn primary" id="btn-report">Сформировать отчёт</button>
+          <button class="btn" id="btn-share">Поделиться</button>
+          <button class="btn" id="btn-copy">Скопировать кадастр</button>
+        </div>
+      </div>`;
+    }
+
+    function renderFavorites() {
+      const items = state.favorites.map(getParcel).filter(Boolean);
+      if (!items.length) return `<div class="panel-inner"><div class="panel-kicker">Избранное</div><div class="panel-title">Пока пусто</div><p style="color:var(--muted)">Добавляйте участки с карточки.</p></div>`;
+      return `<div class="panel-inner"><div class="panel-kicker">Избранное</div><div class="panel-title">${items.length}</div>${
+        items.map((p) => `<button class="search-item" data-pick="${p.id}"><div><b>${p.cadastralNumber}</b><br/><small>${p.purpose} · ${area(p.area)}</small></div><b>${p.score}</b></button>`).join("")
+      }</div>`;
+    }
+
+    function renderRightSkeleton() {
+      const panel = $("right-panel");
+      panel.hidden = false;
+      panel.classList.add("enter");
+      panel.innerHTML = `<div class="panel-inner"><div class="skel" style="height:22px;width:50%"></div><div class="skel"></div><div class="skel"></div></div>`;
+    }
+
+    async function renderAll() {
+      document.querySelectorAll(".nav-btn").forEach((b) => {
+        const on = b.dataset.section === state.section;
+        b.classList.toggle("active", on);
+        if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+      });
+      document.querySelectorAll("#map-modes button").forEach((b) => b.classList.toggle("active", b.dataset.mode === state.mapMode));
+      $("empty").hidden = !(state.section === "map" && !state.selectedId);
+
+      const panel = $("right-panel");
+      const hideMobilePanel = isMobile() && state.section === "map" && !state.selectedId;
+      panel.hidden = hideMobilePanel;
+      panel.classList.add("enter");
+
+      if (state.section === "map") panel.innerHTML = renderMapPanel();
+      else if (state.section === "compare") panel.innerHTML = renderCompare();
+      else if (state.section === "favorites") panel.innerHTML = renderFavorites();
+      else if (state.section === "analytics") {
+        const p = getParcel(state.selectedId);
+        panel.innerHTML = renderAnalytics(p, null, !!p);
+        if (p) {
+          try {
+            const a = await analyticsService.getParcelAnalytics(p.id);
+            if (state.section === "analytics" && state.selectedId === p.id) {
+              panel.innerHTML = renderAnalytics(p, a, false);
+              const num = $("score-num");
+              if (num) countUp(num, a.score);
+              panel.querySelectorAll(".bar span").forEach((el) => { el.style.width = el.dataset.w + "%"; });
+              bindPanelEvents();
+            }
+          } catch (e) {
+            panel.innerHTML = `<div class="panel-inner">${errorBox("Данные недоступны", "Не удалось загрузить аналитику. Попробуйте ещё раз.")}</div>`;
+          }
+        }
+      } else if (state.section === "reports") {
+        panel.innerHTML = renderReports(!!state.selectedId);
+        if (state.selectedId) {
+          panel.innerHTML = renderReports(true);
+          await mockDelay();
+          if (state.section === "reports") panel.innerHTML = renderReports(false);
+        }
+      }
+      bindPanelEvents();
+      decorateSheet();
+      applyMapMode();
+      applyCategoryFilter();
+      applyLayerVisibility();
+      updateBottom();
+      syncMobileChrome();
+    }
+
+    function updateBottom() {
+      $("bm-mode").textContent = MODE_LABEL[state.mapMode];
+      $("bm-cat").textContent = state.category;
+      const p = getParcel(state.selectedId);
+      $("bm-sel").textContent = p ? p.cadastralNumber : "нет";
+      $("attribution").textContent = MAPTILER_KEY
+        ? "© MapTiler © OpenStreetMap"
+        : "© CARTO © OpenStreetMap";
+    }
+
+    function bindPanelEvents() {
+      const panel = $("right-panel");
+      panel.querySelectorAll("[data-cat]").forEach((b) => b.onclick = () => {
+        state.category = b.dataset.cat;
+        applyCategoryFilter();
+        renderAll();
+      });
+      panel.querySelectorAll("[data-goto]").forEach((b) => b.onclick = () => {
+        state.section = b.dataset.goto;
+        if (b.dataset.goto === "analytics") {
+          state.mapMode = "analytics";
+          state.sheet = "expanded";
+        }
+        renderAll();
+      });
+      panel.querySelectorAll("[data-pick]").forEach((b) => b.onclick = () => selectParcel(b.dataset.pick));
+      panel.querySelectorAll("[data-nbr]").forEach((b) => b.onclick = () => neighborParcel(Number(b.dataset.nbr)));
+      const share = panel.querySelector("#btn-share");
+      if (share) share.onclick = () => shareParcel(state.selectedId);
+      const copy = panel.querySelector("#btn-copy");
+      if (copy) copy.onclick = () => copyCadastral(state.selectedId);
+      const why = panel.querySelector("#btn-why");
+      if (why) why.onclick = () => showWhy();
+      const add = panel.querySelector("#btn-add-compare");
+      if (add) add.onclick = () => addCompare(state.selectedId);
+      const fav = panel.querySelector("#btn-fav");
+      if (fav) fav.onclick = () => toggleFav(state.selectedId);
+      const clr = panel.querySelector("#btn-clear-sel");
+      if (clr) clr.onclick = clearSelection;
+      const ca = panel.querySelector("#btn-reset-analysis");
+      if (ca) ca.onclick = () => { state.section = "map"; state.mapMode = "standard"; renderAll(); };
+      const cc = panel.querySelector("#btn-clear-compare");
+      if (cc) cc.onclick = () => { state.comparison = []; renderAll(); };
+      const rp = panel.querySelector("#btn-report");
+      if (rp) rp.onclick = () => makeReport();
+      panel.querySelectorAll("[data-open]").forEach((b) => b.onclick = () => showDetail(b.dataset.open));
+      const close = panel.querySelector("[data-close]");
+      if (close) close.onclick = closeModal;
+    }
+
+    function showWhy() {
+      const p = getParcel(state.selectedId);
+      if (!p) return;
+      openModal(`
+        <div class="panel-kicker">Почему такая оценка?</div>
+        <h3 class="panel-title">Почему ${p.score}?</h3>
+        <div class="list">${p.pros.map((x) => `<div class="plus">+ ${x}</div>`).join("")}
+        ${p.cons.map((x) => `<div class="minus">− ${x}</div>`).join("")}</div>
+        <div class="row-btns"><button class="btn" data-close>Закрыть</button></div>`);
+    }
+
+    function showDetail(kind) {
+      const p = getParcel(state.selectedId);
+      if (!p) return;
+      if (kind === "infra") {
+        const i = p.infrastructure;
+        openModal(`<div class="panel-kicker">Детали</div><h3 class="panel-title">Инфраструктура</h3>
+          <div class="kv">
+            <span>Магазины</span><b>${i.shops}</b>
+            <span>Школа</span><b>${i.school}</b>
+            <span>Больница</span><b>${i.hospital}</b>
+            <span>Остановка</span><b>${i.stop}</b>
+          </div>
+          <div class="row-btns"><button class="btn" data-close>Закрыть</button></div>`);
+      } else {
+        const c = p.communications;
+        openModal(`<div class="panel-kicker">Детали</div><h3 class="panel-title">Коммуникации</h3>
+          <div class="kv">
+            <span>Электричество</span><b>${c.electricity}</b>
+            <span>Газ</span><b>${c.gas}</b>
+            <span>Водоснабжение</span><b>${c.water}</b>
+            <span>Канализация</span><b>${c.sewer}</b>
+          </div>
+          <div class="row-btns"><button class="btn" data-close>Закрыть</button></div>`);
+      }
+    }
+
+    function shareParcel(id) {
+      const p = getParcel(id);
+      if (!p) return;
+      const text = `ТерраПульс · ${p.cadastralNumber}\n${p.address}\nПульс ${p.score}/100 · ${money(p.price)}`;
+      if (navigator.share) navigator.share({ title: "ТерраПульс", text }).catch(() => {});
+      else copyCadastral(id);
+    }
+
+    function copyCadastral(id) {
+      const p = getParcel(id);
+      if (!p || !navigator.clipboard) { toast("Не удалось скопировать"); return; }
+      navigator.clipboard.writeText(p.cadastralNumber).then(() => toast("Кадастровый номер скопирован"));
+    }
+
+    function addCompare(id) {
+      if (!id) return;
+      if (state.comparison.includes(id)) { toast("Участок уже в сравнении"); return; }
+      if (state.comparison.length >= 3) { toast("Можно сравнить не больше 3 участков"); return; }
+      state.comparison.push(id);
+      updateBadges();
+      toast("Добавлено к сравнению");
+    }
+
+    function toggleFav(id) {
+      if (!id) return;
+      const i = state.favorites.indexOf(id);
+      if (i >= 0) state.favorites.splice(i, 1);
+      else state.favorites.push(id);
+      localStorage.setItem("terrapulse:fav", JSON.stringify(state.favorites));
+      renderAll();
+    }
+
+    async function makeReport() {
+      try {
+        renderRightSkeleton();
+        const report = await reportService.getReportPreview(state.selectedId);
+        const p = report.parcel;
+        const html = `<div class="panel-kicker">Готово</div><h3 class="panel-title">Аналитический паспорт</h3>
+          <p style="color:var(--muted);font-size:13px;margin-bottom:12px">Сформирован локально, без backend.</p>
+          ${parcelFacts(p)}
+          <div class="row-btns">
+            <button class="btn primary" id="btn-print">Печать / PDF</button>
+            <button class="btn" id="btn-share-m">Поделиться</button>
+            <button class="btn" id="btn-copy-m">Скопировать кадастр</button>
+            <button class="btn" data-close>Закрыть</button>
+          </div>`;
+        openModal(html);
+        $("print-root").innerHTML = `<h1>ТерраПульс — аналитический паспорт</h1>
+          <p>${p.cadastralNumber}</p><p>${p.address}</p>
+          <p>Назначение: ${p.purpose}. Площадь: ${area(p.area)}. Стоимость: ${money(p.price)}.</p>
+          <p>Пульс: ${p.score}/100. Риски: ${riskLabel(p.riskLevel)}.</p>
+          <p>Инфраструктура ${p.infrastructureScore}, транспорт ${p.transportScore}, перспективность ${p.developmentScore}.</p>`;
+        $("modal").querySelector("#btn-print").onclick = () => window.print();
+        $("modal").querySelector("#btn-share-m").onclick = () => shareParcel(p.id);
+        $("modal").querySelector("#btn-copy-m").onclick = () => copyCadastral(p.id);
+        toast("Отчёт сформирован");
+        renderAll();
+      } catch (e) {
+        openModal(errorBox("Данные недоступны", "Не удалось сформировать отчёт."));
+      }
+    }
+
+    function renderSearchList(rows, extraTitle) {
+      const box = $("search-results");
+      box.classList.add("open");
+      const head = extraTitle ? `<div class="search-empty">${extraTitle}</div>` : "";
+      box.innerHTML = head + rows.map((p) =>
+        `<button class="search-item" role="option" data-pick="${p.id}">
+          <div><b>${p.cadastralNumber}</b><br/><small>${p.purpose} · ${area(p.area)}</small></div>
+          <small>${p.score}/100</small>
+        </button>`
+      ).join("");
+      box.querySelectorAll("[data-pick]").forEach((b) => {
+        b.onclick = () => { box.classList.remove("open"); selectParcel(b.dataset.pick, true); };
+      });
+    }
+
+    function showSearchHome() {
+      if (!isMobile()) return;
+      const recentIds = JSON.parse(localStorage.getItem("terrapulse:recent") || "[]");
+      const recent = recentIds.map(getParcel).filter(Boolean);
+      const top = PARCELS.slice().sort((a, b) => b.score - a.score).slice(0, 4);
+      const rows = recent.length ? recent : top;
+      renderSearchList(rows, recent.length ? "Недавние" : "Подсказки");
+    }
+
+    async function runSearch(q) {
+      const box = $("search-results");
+      if (!q.trim()) {
+        if (isMobile()) showSearchHome();
+        else { box.classList.remove("open"); box.innerHTML = ""; }
+        return;
+      }
+      box.classList.add("open");
+      box.innerHTML = `<div class="search-empty">Ищем…</div>`;
+      try {
+        const rows = await parcelService.searchParcels(q);
+        if (!rows.length) {
+          const looksCadastral = /\d{2}:\d{2}:/.test(q);
+          box.innerHTML = `<div class="search-empty">${looksCadastral
+            ? "Участок не найден. Проверьте кадастровый номер или попробуйте другой запрос."
+            : "Ничего не найдено. Измените запрос."}</div>`;
+          return;
+        }
+        box.innerHTML = rows.map((p) =>
+          `<button class="search-item" role="option" data-pick="${p.id}">
+            <div><b>${p.cadastralNumber}</b><br/><small>${p.purpose} · ${area(p.area)}</small></div>
+            <small>${p.score}/100</small>
+          </button>`
+        ).join("");
+        box.querySelectorAll("[data-pick]").forEach((b) => {
+          b.onclick = () => { box.classList.remove("open"); selectParcel(b.dataset.pick, true); };
+        });
+      } catch (e) {
+        box.innerHTML = `<div class="search-empty">Данные недоступны. Попробуйте ещё раз.</div>`;
+      }
+    }
+
+    function restyleBaseMap() {
+      if (!map) return;
+      const hide = [];
+      const layers = map.getStyle().layers || [];
+      layers.forEach((l) => {
+        try {
+          if (l.type === "background") map.setPaintProperty(l.id, "background-color", "#050706");
+          if (l.id && /water|ocean|river/.test(l.id) && l.type === "fill") {
+            map.setPaintProperty(l.id, "fill-color", "#0a1218");
+          }
+          if (l.id && /building/.test(l.id) && (l.type === "fill" || l.type === "fill-extrusion")) {
+            if (l.type === "fill") map.setPaintProperty(l.id, "fill-color", "#161a17");
+          }
+        } catch (e) {}
+      });
+    }
+
+    function addTerraLayers() {
+      map.addSource("terra-parcels", { type: "geojson", data: GEO.parcels, promoteId: "id" });
+      map.addSource("terra-infra-src", { type: "geojson", data: GEO.infrastructure });
+      map.addSource("terra-comm-src", { type: "geojson", data: GEO.communications });
+      map.addSource("terra-restr-src", { type: "geojson", data: GEO.restrictions });
+      map.addSource("terra-dev-src", { type: "geojson", data: GEO.development });
+      map.addSource("terra-roads-src", { type: "geojson", data: GEO.roads });
+
+      map.addLayer({
+        id: "terra-restr-fill", type: "fill", source: "terra-restr-src",
+        paint: {
+          "fill-color": ["match", ["get", "kind"], "water", "#2a6a8a", "power", "#c9a227", "#b45032"],
+          "fill-opacity": 0.16
+        },
+        layout: { visibility: "none" }
+      });
+      map.addLayer({
+        id: "terra-restr-line", type: "line", source: "terra-restr-src",
+        paint: { "line-color": "#c9a227", "line-width": 1, "line-opacity": 0.45 },
+        layout: { visibility: "none" }
+      });
+      map.addLayer({
+        id: "terra-dev-fill", type: "fill", source: "terra-dev-src",
+        filter: ["==", ["geometry-type"], "Polygon"],
+        paint: { "fill-color": "#39ff5a", "fill-opacity": 0.08 },
+        layout: { visibility: "none" }
+      });
+      map.addLayer({
+        id: "terra-dev-line", type: "line", source: "terra-dev-src",
+        paint: { "line-color": "#39ff5a", "line-width": 1.4, "line-dasharray": [2, 2], "line-opacity": 0.45 },
+        layout: { visibility: "none" }
+      });
+      map.addLayer({
+        id: "terra-roads", type: "line", source: "terra-roads-src",
+        paint: { "line-color": "#3a403c", "line-width": 3, "line-opacity": 0.55 }
+      });
+
+      const commColor = { electricity: "#c9a227", gas: "#4a7c9b", water: "#3d6b8a", sewer: "#6b5a4a" };
+      Object.keys(commColor).forEach((kind) => {
+        map.addLayer({
+          id: "terra-comm-" + kind, type: "line", source: "terra-comm-src",
+          filter: ["==", ["get", "kind"], kind],
+          paint: { "line-color": commColor[kind], "line-width": 2, "line-opacity": 0.7 },
+          layout: { visibility: "none" }
+        });
+      });
+
+      map.addLayer({
+        id: "terra-parcels-fill", type: "fill", source: "terra-parcels",
+        paint: { "fill-color": "rgba(57,255,90,0.14)", "fill-opacity": 1 }
+      });
+      map.addLayer({
+        id: "terra-parcels-outline", type: "line", source: "terra-parcels",
+        paint: {
+          "line-color": [
+            "case",
+            ["boolean", ["feature-state", "selected"], false], "#39ff5a",
+            ["boolean", ["feature-state", "hover"], false], "#8cff9d",
+            "rgba(57,255,90,0.8)"
+          ],
+          "line-width": [
+            "case",
+            ["boolean", ["feature-state", "selected"], false], 3,
+            1.6
+          ]
+        }
+      });
+
+      map.addSource("terra-dots", {
+        type: "geojson",
+        promoteId: "id",
+        data: {
+          type: "FeatureCollection",
+          features: PARCELS.map((p) => ({
+            type: "Feature",
+            properties: { id: p.id, purpose: p.purpose, score: p.score },
+            geometry: { type: "Point", coordinates: centroid(p) }
+          }))
+        }
+      });
+      map.addLayer({
+        id: "terra-parcels-dot", type: "circle", source: "terra-dots", maxzoom: 12.15,
+        paint: {
+          "circle-radius": 5,
+          "circle-color": "#39ff5a",
+          "circle-opacity": 0.55,
+          "circle-stroke-width": 1,
+          "circle-stroke-color": "#050706"
+        }
+      });
+
+      map.addLayer({
+        id: "terra-infra", type: "circle", source: "terra-infra-src",
+        paint: {
+          "circle-radius": 6,
+          "circle-color": "#111613",
+          "circle-stroke-color": "#39ff5a",
+          "circle-stroke-width": 1.2,
+          "circle-opacity": 0.92
+        },
+        layout: { visibility: "none" }
+      });
+      map.addLayer({
+        id: "terra-infra-label", type: "symbol", source: "terra-infra-src",
+        layout: {
+          visibility: "none",
+          "text-field": ["get", "name"],
+          "text-size": 11,
+          "text-offset": [0, 1.1]
+        },
+        paint: { "text-color": "#c5ccc7", "text-halo-color": "#050706", "text-halo-width": 1 }
+      });
+
+      applyMapMode();
+      applyLayerVisibility();
+      bindMapEvents();
+    }
+
+    function bindMapEvents() {
+      const canHover = window.matchMedia("(hover: hover)").matches;
+      const tip = $("tooltip");
+
+      map.on("mousemove", "terra-parcels-fill", (e) => {
+        map.getCanvas().style.cursor = "pointer";
+        const f = e.features && e.features[0];
+        if (!f) return;
+        if (canHover) {
+          if (hoverId !== null && hoverId !== f.id) setFeatureFlags(hoverId, { hover: false });
+          hoverId = f.id;
+          setFeatureFlags(hoverId, { hover: true });
+          tip.innerHTML = `<b>${f.properties.cadastralNumber}</b><br/>${f.properties.purpose}<br/>${area(f.properties.area)}<br/>${f.properties.score}/100`;
+          tip.style.left = e.originalEvent.clientX + 14 + "px";
+          tip.style.top = e.originalEvent.clientY + 14 + "px";
+          tip.classList.add("show");
+        }
+      });
+      map.on("mouseleave", "terra-parcels-fill", () => {
+        map.getCanvas().style.cursor = "";
+        if (hoverId !== null) setFeatureFlags(hoverId, { hover: false });
+        hoverId = null;
+        tip.classList.remove("show");
+      });
+      map.on("click", "terra-parcels-fill", (e) => {
+        const f = e.features && e.features[0];
+        if (f) selectParcel(f.properties.id);
+      });
+      map.on("click", "terra-parcels-dot", (e) => {
+        const f = e.features && e.features[0];
+        if (f) selectParcel(f.properties.id);
+      });
+      map.on("click", (e) => {
+        const hits = map.queryRenderedFeatures(e.point, { layers: ["terra-parcels-fill", "terra-infra"] });
+        if (!hits.length && state.selectedId && state.section === "map") {
+          /* keep selection — empty click does not wipe analysis */
+        }
+      });
+      map.on("click", "terra-infra", (e) => {
+        const f = e.features && e.features[0];
+        if (!f) return;
+        openModal(`<div class="panel-kicker">Инфраструктура</div><h3 class="panel-title">${f.properties.name}</h3>
+          <p style="color:var(--muted)">Точка демо-слоя ТерраПульс.</p>
+          <div class="row-btns"><button class="btn" data-close>Закрыть</button></div>`);
+      });
+
+      const pause = () => { state.interacting = true; };
+      const resume = () => { state.interacting = false; };
+      map.on("dragstart", pause);
+      map.on("zoomstart", pause);
+      map.on("rotatestart", pause);
+      map.on("dragend", resume);
+      map.on("zoomend", resume);
+      map.on("rotateend", resume);
+    }
+
+    function startAmbient() {
+      if (isMobile() || (navigator.connection && navigator.connection.saveData)) return;
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+      let t = 0;
+      const tick = () => {
+        ambientTimer = requestAnimationFrame(tick);
+        t += 1;
+        if (t % 48 !== 0) return;
+        if (!map || state.interacting || document.hidden) return;
+        if (!state.layers.future && !state.layers.development && !selectedFid) return;
+        const op = 0.28 + Math.sin(t / 380) * 0.1;
+        try {
+          if ((state.layers.future || state.layers.development) && map.getLayer("terra-dev-line")) {
+            map.setPaintProperty("terra-dev-line", "line-opacity", op);
+          }
+        } catch (e) {}
+      };
+      ambientTimer = requestAnimationFrame(tick);
+    }
+
+    function initMap() {
+      if (typeof maplibregl === "undefined") {
+        $("empty").innerHTML = `<h2>Карта недоступна</h2><p>Не удалось загрузить MapLibre. Проверьте сеть и откройте файл снова.</p>`;
+        $("empty").hidden = false;
+        return;
+      }
+      map = new maplibregl.Map({
+        container: "map",
+        style: MAP_STYLE,
+        center: mapConfig.defaultCenter,
+        zoom: mapConfig.defaultZoom,
+        attributionControl: false,
+        pitch: 0,
+        fadeDuration: 0,
+        refreshExpiredTiles: false,
+        maxTileCacheSize: 80
+      });
+      map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-left");
+      const loader = $("map-loader");
+      if (loader && isMobile()) loader.classList.add("show");
+      map.on("load", () => {
+        restyleBaseMap();
+        addTerraLayers();
+        startAmbient();
+        map.resize();
+        if (loader) loader.classList.remove("show");
+      });
+      map.on("error", () => {
+        toast("Стиль карты не загрузился. Проверьте сеть или ключ MapTiler.");
+      });
+      let resizeTimer = 0, lastW = 0, lastH = 0;
+      window.addEventListener("resize", () => {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => {
+          const w = window.innerWidth, h = window.innerHeight;
+          if (w === lastW && h === lastH) return;
+          lastW = w; lastH = h;
+          if (map) map.resize();
+          syncSearchPlaceholder();
+          decorateSheet();
+          const panel = $("right-panel");
+          if (panel) panel.hidden = isMobile() && state.section === "map" && !state.selectedId;
+          syncMobileChrome();
+        }, 120);
+      });
+    }
+
+    function syncSearchPlaceholder() {
+      const input = $("search-input");
+      if (!input) return;
+      input.placeholder = isMobile()
+        ? "Кадастровый номер, адрес..."
+        : "Поиск по кадастровому номеру, адресу или координатам...";
+    }
+
+    function bindLayerClicks(root) {
+      if (!root) return;
+      root.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-layer]");
+        if (!btn) return;
+        state.layers[btn.dataset.layer] = !state.layers[btn.dataset.layer];
+        renderLayerToggles();
+        const live = $("layer-toggles-m");
+        if (live) live.innerHTML = layerToggleHTML();
+        applyLayerVisibility();
+      });
+    }
+
+    function openLayersSheet() {
+      const base = LAYERS.filter((l) => l.id === "parcels" || l.id === "roads");
+      const extra = LAYERS.filter((l) => l.id !== "parcels" && l.id !== "roads");
+      const block = (arr) => arr.map((l) => `
+        <button class="ctrl-btn" data-layer="${l.id}" aria-pressed="${state.layers[l.id]}">
+          <span class="label">${l.label}</span>
+          <span class="switch ${state.layers[l.id] ? "on" : ""}" aria-hidden="true"><i></i></span>
+        </button>`).join("");
+      openModal(`<div class="sheet-handle-bar"></div>
+        <div class="panel-kicker">Слои</div>
+        <h3 class="panel-title">Слои карты</h3>
+        <div class="ctrl-title">Основа</div>
+        <div id="layer-toggles-m">${block(base)}</div>
+        <div class="ctrl-title">Аналитика</div>
+        <div id="layer-toggles-x">${block(extra)}</div>
+        <div class="row-btns">
+          <button class="btn ghost" id="btn-reset-layers-m">Сбросить слои</button>
+          <button class="btn" data-close>Закрыть</button>
+        </div>`);
+      bindLayerClicks($("layer-toggles-m"));
+      bindLayerClicks($("layer-toggles-x"));
+      const reset = $("btn-reset-layers-m");
+      if (reset) reset.onclick = () => {
+        LAYERS.forEach((l) => { state.layers[l.id] = l.on; });
+        renderLayerToggles();
+        applyLayerVisibility();
+        closeModal();
+        toast("Слои сброшены");
+      };
+    }
+
+    function openMenuSheet() {
+      openModal(`<div class="sheet-handle-bar"></div>
+        <div class="panel-kicker">Меню</div>
+        <h3 class="panel-title">Камера и режим</h3>
+        <div class="modes" id="map-modes-m">
+          <button data-mode="standard" class="${state.mapMode === "standard" ? "active" : ""}">Карта</button>
+          <button data-mode="analytics" class="${state.mapMode === "analytics" ? "active" : ""}">Аналитика</button>
+          <button data-mode="investment" class="${state.mapMode === "investment" ? "active" : ""}">Инвестиции</button>
+          <button data-mode="risk" class="${state.mapMode === "risk" ? "active" : ""}">Риски</button>
+        </div>
+        <div class="row-btns">
+          <button class="btn" id="btn-me-m">Моё положение</button>
+          <button class="btn" id="btn-reset-m">Сбросить вид</button>
+          <button class="btn" id="btn-favs-m">Избранное${state.favorites.length ? " · " + state.favorites.length : ""}</button>
+          <button class="btn" data-close>Закрыть</button>
+        </div>`);
+      $("map-modes-m").querySelectorAll("button").forEach((b) => {
+        b.onclick = () => {
+          state.mapMode = b.dataset.mode;
+          applyMapMode();
+          updateBottom();
+          syncMobileChrome();
+          closeModal();
+        };
+      });
+      $("btn-me-m").onclick = () => { $("btn-me").click(); closeModal(); };
+      $("btn-reset-m").onclick = () => { $("btn-reset").click(); closeModal(); };
+      $("btn-favs-m").onclick = () => { state.section = "favorites"; state.sheet = "half"; closeModal(); renderAll(); };
+    }
+
+    function bindChrome() {
+      document.querySelectorAll(".nav-btn").forEach((b) => {
+        b.onclick = () => {
+          state.section = b.dataset.section;
+          if (state.section === "analytics") { state.mapMode = "analytics"; state.sheet = "expanded"; }
+          if (state.section === "map") { state.mapMode = "standard"; state.sheet = state.selectedId ? "half" : "collapsed"; }
+          if (state.section === "compare" || state.section === "reports" || state.section === "favorites") state.sheet = "half";
+          renderAll();
+        };
+      });
+      document.querySelectorAll("#map-modes button").forEach((b) => {
+        b.onclick = () => { state.mapMode = b.dataset.mode; applyMapMode(); updateBottom(); };
+      });
+      $("layer-toggles").addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-layer]");
+        if (!btn) return;
+        state.layers[btn.dataset.layer] = !state.layers[btn.dataset.layer];
+        renderLayerToggles();
+        applyLayerVisibility();
+      });
+      $("btn-reset-layers").onclick = () => {
+        LAYERS.forEach((l) => { state.layers[l.id] = l.on; });
+        renderLayerToggles();
+        applyLayerVisibility();
+        toast("Слои сброшены");
+      };
+      $("btn-reset").onclick = () => {
+        if (map) map.flyTo({ center: mapConfig.defaultCenter, zoom: mapConfig.defaultZoom, duration: 1100, essential: true });
+      };
+      $("btn-me").onclick = () => {
+        if (map) map.flyTo({ center: mapConfig.defaultCenter, zoom: 13.2, duration: 1000, essential: true });
+        toast("Показана демо-локация: Пермь");
+      };
+      $("btn-pick").onclick = () => {
+        toast("Кликните по зелёному контуру на карте");
+        if (map) map.flyTo({ center: [56.248, 58.012], zoom: 13.4, duration: 900, essential: true });
+      };
+      const input = $("search-input");
+      input.addEventListener("focus", () => { if (isMobile() && !input.value.trim()) showSearchHome(); });
+      input.addEventListener("input", () => {
+        clearTimeout(searchTimer);
+        const q = input.value;
+        searchTimer = setTimeout(() => runSearch(q), 220);
+      });
+      input.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") { $("search-results").classList.remove("open"); input.blur(); }
+        if (e.key === "Enter") {
+          const first = $("search-results").querySelector("[data-pick]");
+          if (first) first.click();
+        }
+      });
+      document.addEventListener("click", (e) => {
+        if (!e.target.closest(".search-wrap")) $("search-results").classList.remove("open");
+      });
+      $("modal-back").addEventListener("click", (e) => {
+        if (e.target === $("modal-back") || e.target.closest("[data-close]")) closeModal();
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") closeModal();
+        if (e.key === "/" && document.activeElement !== input) {
+          e.preventDefault();
+          input.focus();
+        }
+      });
+      const menu = $("btn-menu");
+      if (menu) menu.onclick = openMenuSheet;
+      const layersM = $("btn-layers-m");
+      if (layersM) layersM.onclick = openLayersSheet;
+      const zin = $("btn-zoom-in");
+      const zout = $("btn-zoom-out");
+      const loc = $("btn-locate-m");
+      if (zin) zin.onclick = () => { if (map) map.zoomIn({ duration: 280 }); };
+      if (zout) zout.onclick = () => { if (map) map.zoomOut({ duration: 280 }); };
+      if (loc) loc.onclick = () => $("btn-me").click();
+      const filters = $("btn-filters");
+      if (filters) filters.onclick = openFiltersSheet;
+      const hint = $("mobile-hint");
+      if (hint) hint.onclick = () => $("btn-pick").click();
+      const results = $("search-results");
+      let sy = 0;
+      results.addEventListener("touchstart", (e) => { sy = e.touches[0].clientY; }, { passive: true });
+      results.addEventListener("touchend", (e) => {
+        const dy = e.changedTouches[0].clientY - sy;
+        if (isMobile() && dy > 70) results.classList.remove("open");
+      });
+      syncSearchPlaceholder();
+      window.addEventListener("orientationchange", () => {
+        setTimeout(() => { if (map) map.resize(); syncSearchPlaceholder(); syncMobileChrome(); }, 240);
+      });
+      startCoach();
+    }
+
+    function openFiltersSheet() {
+      openModal(`<div class="sheet-handle-bar"></div>
+        <div class="panel-kicker">Фильтры</div>
+        <h3 class="panel-title">Категория</h3>
+        ${categoryChips()}
+        <div class="row-btns"><button class="btn" data-close>Готово</button></div>`);
+      $("modal").querySelectorAll("[data-cat]").forEach((b) => {
+        b.onclick = () => {
+          state.category = b.dataset.cat;
+          applyCategoryFilter();
+          syncMobileChrome();
+          closeModal();
+        };
+      });
+    }
+
+    function startCoach() {
+      if (!isMobile() || localStorage.getItem("terrapulse:coach")) return;
+      const steps = [
+        "Найдите участок по кадастру или адресу — строка сверху.",
+        "Нажмите зелёный контур на карте. Карточка откроется снизу и не закроет участок.",
+        "Потяните карточку вверх для анализа. Свайп влево или вправо — соседний надел. Свайп вниз — свернуть."
+      ];
+      let i = 0;
+      const box = $("coach");
+      const text = $("coach-text");
+      const next = $("coach-next");
+      if (!box || !text || !next) return;
+      const show = () => {
+        text.textContent = steps[i];
+        next.textContent = i === steps.length - 1 ? "Понятно" : "Далее";
+        box.hidden = false;
+        box.classList.add("open");
+      };
+      next.onclick = () => {
+        i += 1;
+        if (i >= steps.length) {
+          box.classList.remove("open");
+          box.hidden = true;
+          localStorage.setItem("terrapulse:coach", "1");
+          return;
+        }
+        show();
+      };
+      setTimeout(show, 600);
+    }
+
+    renderLayerToggles();
+    bindChrome();
+    renderAll();
+    initMap();
+  })();
+  </script>
+</body>
+</html>
